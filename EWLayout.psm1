@@ -436,7 +436,11 @@ function New-EWSettings {
         [int]$MessageAreaHeight = 95,  # message panel (and plugin lines) drawn over the bottom of the radar view
         [int]$CommandBarHeight = 21,   # command line strip below the radar view
         [int]$TopReserve = 0,          # px kept free above the main window (room for the EW toolbar)
-        [int]$StartupTimeoutSeconds = 120
+        [int]$StartupTimeoutSeconds = 120,
+        # The EuroWrapper plug-in (plugin\build.ps1). When it exists, airport windows load it and
+        # are framed with ".ew view" instead of reopening their ASR through the fast key.
+        [string]$PluginPath = (Join-Path $PSScriptRoot 'plugin\bin\EWPlugin.dll'),
+        [switch]$NoPlugin
     )
     if (-not $MainProfile) { $MainProfile = $Profile }
     [pscustomobject]@{
@@ -447,6 +451,8 @@ function New-EWSettings {
         MessageAreaHeight = $MessageAreaHeight; CommandBarHeight = $CommandBarHeight
         TopReserve = $TopReserve; StartupTimeoutSeconds = $StartupTimeoutSeconds
         DataFolder = Split-Path $Profile
+        PluginPath = $PluginPath
+        UsePlugin = (-not $NoPlugin) -and (Test-Path -LiteralPath $PluginPath)
     }
 }
 
@@ -563,6 +569,32 @@ function Get-EWPlan {
     }
 }
 
+function Install-EWPlugin {
+    <#
+      Copies the plug-in to "<profile folder>\EW\EWPlugin.dll" and returns profile lines that load
+      it for the ASR's display type. Running EW instances lock the copy; it is then kept if
+      unchanged, and a newer build waits until they are closed.
+    #>
+    param([Parameter(Mandatory)]$Settings, [Parameter(Mandatory)][string[]]$AsrLines, [Parameter(Mandatory)][string[]]$ProfileLines)
+    $S = $Settings
+    $dir = Join-Path $S.DataFolder $script:Prefix
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    $target = Join-Path $dir 'EWPlugin.dll'
+    $same = (Test-Path -LiteralPath $target) -and
+            (Get-FileHash -LiteralPath $target).Hash -eq (Get-FileHash -LiteralPath $S.PluginPath).Hash
+    if (-not $same) {
+        try { Copy-Item -LiteralPath $S.PluginPath -Destination $target -Force }
+        catch { Write-Warning "EWPlugin.dll is in use by running EW windows; they keep the old build until closed." }
+    }
+
+    $display = ($AsrLines | Where-Object { $_ -like 'DisplayTypeName:*' } | Select-Object -First 1) -replace '^DisplayTypeName:', ''
+    if (-not $display) { $display = 'Standard ES radar screen' }
+    $used = @($ProfileLines | ForEach-Object { if ($_ -match "^Plugins`tPlugin(\d+)`t") { [int]$Matches[1] } })
+    $n = if ($used.Count) { ($used | Measure-Object -Maximum).Maximum + 1 } else { 0 }
+    "Plugins`tPlugin$n`t$($target.Substring($S.DataFolder.Length))"
+    "Plugins`tPlugin${n}Display0`t$display"
+}
+
 function Write-EWFiles {
     <# Writes "EW <ICAO>.prf" and "EW\EW <ICAO> GROUND.asr" for each planned airport. Adds ProfileFile to each plan item. #>
     param([Parameter(Mandatory)]$Settings, [Parameter(Mandatory)]$Plan)
@@ -572,6 +604,7 @@ function Write-EWFiles {
     New-Item -ItemType Directory -Force $asrDir | Out-Null
     $asrLines = [IO.File]::ReadAllLines($S.Asr, $script:Latin1)
     $profileLines = [IO.File]::ReadAllLines($S.Profile, $script:Latin1)
+    $pluginLines = if ($S.UsePlugin) { @(Install-EWPlugin -Settings $S -AsrLines $asrLines -ProfileLines $profileLines) } else { @() }
     $inv = [Globalization.CultureInfo]::InvariantCulture
     foreach ($a in $Plan.Airports) {
         $p = $a.Place
@@ -584,7 +617,7 @@ function Write-EWFiles {
         $rel = $asrFile.Substring($S.DataFolder.Length)
         $prf = Join-Path $S.DataFolder "$script:Prefix $($a.Icao).prf"
         $lines = @($profileLines | Where-Object { $_ -notmatch "^(RecentFiles`tRecent1|ASRFastKeys`t1)`t" }) +
-                 "RecentFiles`tRecent1`t$rel" + "ASRFastKeys`t1`t$rel"
+                 "RecentFiles`tRecent1`t$rel" + "ASRFastKeys`t1`t$rel" + $pluginLines
         [IO.File]::WriteAllLines($prf, [string[]]$lines, $script:Latin1)
         $a | Add-Member -Force ProfileFile $prf
     }
@@ -688,8 +721,17 @@ function Invoke-EWLayout {
     foreach ($a in $plan.Airports) {
         $p = $a.Place
         "  {0}: {1,4} x {2,4} px at ({3},{4})  frame {5:N0} x {6:N0} m from {7}" -f $a.Icao, $p.W, $p.H, $p.X, $p.Y, $a.Frame.WidthM, $a.Frame.HeightM, $a.Source
-        $commands = @(".dcenter $($a.Icao)") + @(if ($S.CenterCommand) { ".center $($a.Icao)" })
-        $jobs += [pscustomobject]@{ Name = $a.Icao; Profile = $a.ProfileFile; Place = $p; ReopenAsr = $true; Commands = $commands }
+        if ($S.UsePlugin) {
+            # The plug-in keeps this centre and scale whatever the window's size, so moving the
+            # window later needs no further commands.
+            $f = $a.Frame
+            $commands = @([string]::Format([Globalization.CultureInfo]::InvariantCulture, '.ew view {0:F6} {1:F6} {2:F6} {3} {4}', $f.Lat, $f.Lon, $plan.Scale, $f.TopPx, $f.BottomPx))
+            $reopen = $false
+        } else {
+            $commands = @(".dcenter $($a.Icao)") + @(if ($S.CenterCommand) { ".center $($a.Icao)" })
+            $reopen = $true
+        }
+        $jobs += [pscustomobject]@{ Name = $a.Icao; Profile = $a.ProfileFile; Place = $p; ReopenAsr = $reopen; Commands = $commands }
     }
 
     # Start what is missing, then arrange each window as soon as it is ready.

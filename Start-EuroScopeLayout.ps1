@@ -37,7 +37,12 @@
                     point. The frame is then symmetric around that point, so windows of
                     airports with an off-centre reference point get larger.
 
-  Why the ASR is reopened: EuroScope opens the startup ASR while its window still has the
+  With the EuroWrapper plug-in (plugin\build.ps1 builds plugin\bin\EWPlugin.dll), each airport
+  window loads it, and the layout sends ".ew view <lat> <lon> <px per metre> <top> <bottom>".
+  The plug-in keeps that centre and scale whenever the window is moved or resized, so the
+  ASR reopen and ".dcenter" below are not needed. -NoPlugin uses them anyway.
+
+  Why the ASR is reopened (without the plug-in): EuroScope opens the startup ASR while its window still has the
   dialog's initial size, then moves it to the profile's screen preset. The ASR's area gets
   widened to that initial shape, and EuroScope keeps the widened area. Moving an existing
   window keeps its stored area too, so a re-layout regenerates the ASR and reopens it.
@@ -91,7 +96,9 @@ param(
     [int]$MessageAreaHeight = 95,  # message panel (and plugin lines) drawn over the bottom of the radar view
     [int]$CommandBarHeight = 21,   # command line strip below the radar view
     [int]$TopReserve = 0,          # px kept free above the main window (the EW toolbar uses 28)
-    [int]$StartupTimeoutSeconds = 120
+    [int]$StartupTimeoutSeconds = 120,
+    # Frame airport windows without the EuroWrapper plug-in (ASR reopen through the fast key).
+    [switch]$NoPlugin
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'EWLayout.psm1') -Force
