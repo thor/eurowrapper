@@ -1,21 +1,37 @@
 #include "Plugin.h"
 
+#include "Command.h"
 #include "Screen.h"
 
+#include <algorithm>
 #include <string>
 
 namespace ew {
 
 namespace {
-constexpr const char* name = "EuroWrapper";
+constexpr auto name = "EuroWrapper";
 }
 
 Plugin::Plugin()
-    : CPlugIn(EuroScopePlugIn::COMPATIBILITY_CODE, name, "1.0.0", "EuroWrapper", "EuroWrapper") {}
+    : CPlugIn(EuroScopePlugIn::COMPATIBILITY_CODE, name, "1.1.0", "EuroWrapper", "EuroWrapper"),
+      channel_{[this](std::string_view text) { return onChannelMessage(text); }} {}
 
 EuroScopePlugIn::CRadarScreen* Plugin::OnRadarScreenCreated(const char*, bool, bool geoReferenced, bool, bool) {
-    // Ownership passes to the screen itself, which deletes itself when its ASR closes.
-    return geoReferenced ? new Screen{} : nullptr;
+    // EuroScope takes the pointer; the screen deletes itself when its ASR closes.
+    return geoReferenced ? new Screen{*this} : nullptr;
+}
+
+void Plugin::attach(Screen& screen) { screens_.push_back(&screen); }
+
+void Plugin::detach(Screen& screen) { std::erase(screens_, &screen); }
+
+protocol::Reply Plugin::onChannelMessage(std::string_view text) {
+    using protocol::Reply;
+    const auto parsed = parseCommand(text);
+    if (!parsed) return Reply::NotHandled;
+    if (!*parsed) return Reply::Invalid;
+    // An EW window has one radar screen; the latest is the one its ASR opened.
+    return screens_.empty() ? Reply::NotReady : screens_.back()->execute(**parsed);
 }
 
 void Plugin::report(EuroScopePlugIn::CPlugIn& plugin, std::string_view message) {

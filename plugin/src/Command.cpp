@@ -1,5 +1,7 @@
 #include "Command.h"
 
+#include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -59,6 +61,15 @@ ParseResult parseView(std::span<const std::string_view> args) {
     return parseNumbers(args).and_then(toView).transform([](const View& view) { return Command{ShowView{view}}; });
 }
 
+ParseResult parseCentre(std::span<const std::string_view> args) {
+    const auto isAlphanumeric = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; };
+    const auto toUpper = [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); };
+    if (args.size() != 1 || args[0].size() < 3 || args[0].size() > 4 || !std::ranges::all_of(args[0], isAlphanumeric)) {
+        return std::unexpected{ParseError{".ew dcenter <ICAO>"}};
+    }
+    return Command{CentreProjection{args[0] | std::views::transform(toUpper) | std::ranges::to<std::string>()}};
+}
+
 }  // namespace
 
 std::optional<ParseResult> parseCommand(std::string_view line) {
@@ -73,6 +84,8 @@ std::optional<ParseResult> parseCommand(std::string_view line) {
     if (verb == "view") return parseView(rest);
     if (verb == "release" && rest.empty()) return Command{ReleaseView{}};
     if (verb == "status" && rest.empty()) return Command{ReportStatus{}};
+    if (verb == "ready" && rest.empty()) return Command{QueryReady{}};
+    if (verb == "dcenter") return parseCentre(rest);
     return std::unexpected{ParseError{std::string{usage}}};
 }
 

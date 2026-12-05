@@ -23,7 +23,17 @@ struct ReportStatus {
     constexpr bool operator==(const ReportStatus&) const = default;
 };
 
-using Command = std::variant<ShowView, ReleaseView, ReportStatus>;
+// ".dcenter <airport>": moves EuroScope's projection centre, which the SDK doesn't expose.
+struct CentreProjection {
+    std::string airport;
+    bool operator==(const CentreProjection&) const = default;
+};
+
+struct QueryReady {
+    constexpr bool operator==(const QueryReady&) const = default;
+};
+
+using Command = std::variant<ShowView, ReleaseView, ReportStatus, CentreProjection, QueryReady>;
 
 struct ParseError {
     std::string message;
@@ -33,7 +43,7 @@ using ParseResult = std::expected<Command, ParseError>;
 
 inline constexpr std::string_view commandPrefix = ".ew";
 inline constexpr std::string_view usage =
-    ".ew view <lat> <lon> <px per metre> [<top px> <bottom px>] | .ew release | .ew status";
+    ".ew view <lat> <lon> <px per metre> [<top px> <bottom px>] | .ew dcenter <ICAO> | .ew release | .ew status | .ew ready";
 
 // std::nullopt when the line is not an .ew command, so EuroScope can offer it to others.
 [[nodiscard]] std::optional<ParseResult> parseCommand(std::string_view line);

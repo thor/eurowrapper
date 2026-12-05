@@ -1,7 +1,9 @@
 #pragma once
 
+#include "Command.h"
 #include "EuroScopeSdk.h"
 #include "Geo.h"
+#include "Protocol.h"
 
 #include <optional>
 #include <string>
@@ -9,11 +11,20 @@
 
 namespace ew {
 
-// Keeps a radar screen on a View: re-applies it whenever the radar area changes size, so
-// moving or resizing the window never changes the scale or the centre.
+class Plugin;
+
+// Keeps a radar screen on a View: applies it after EuroScope has processed pending input (such as a
+// posted .dcenter) and again whenever the radar area changes size, so moving or resizing the window
+// never changes the scale or the centre.
 class Screen final : public EuroScopePlugIn::CRadarScreen {
 public:
+    explicit Screen(Plugin& plugin);
+
+    protocol::Reply execute(const Command& command);
+    [[nodiscard]] bool ready() const { return asrLoaded_; }
+
     bool OnCompileCommand(const char* commandLine) override;
+    void OnAsrContentLoaded(bool loaded) override;
     void OnRefresh(HDC dc, int phase) override;
     void OnAsrContentToBeClosed() override;
 
@@ -23,7 +34,10 @@ private:
     [[nodiscard]] std::string status();
     void apply();
     void report(std::string_view message);
+    void loadFromAsr();
 
+    Plugin& plugin_;
+    bool asrLoaded_ = false;
     std::optional<View> view_;
     std::optional<PixelRect> appliedTo_;
 };

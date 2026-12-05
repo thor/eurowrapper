@@ -9,7 +9,8 @@
   set). Chip colours: white = window running, amber = starts on Apply, red struck-through =
   closes on Apply (click + to keep it).
 
-  The toolbar sits in a strip kept free above the main window. Drag it by "EW" to move it;
+  The toolbar stays on top, centred over the top of the main window, collapsed to its "EW"
+  button: click "EW" to expand or collapse it, drag it to move the toolbar;
   the x at the right closes every EW window and the toolbar. Right-click "EW" for the menu
   (main window on/off, .center framing, Fill/Compact layout,
   close all windows, dock, exit). In Fill layout (the default) the toolbar follows the main
@@ -44,10 +45,10 @@ $script:startMain = if ($null -ne $state.StartMain) { [bool]$state.StartMain } e
 $script:centerCommand = [bool]$state.CenterCommand
 $script:fill = $state.LayoutMode -ne 'Compact'
 $script:docked = -not ($null -ne $state.ToolbarX -and $null -ne $state.ToolbarY)
-$script:barHeight = 28
+$script:expanded = [bool]$state.Expanded
 
 function Get-Settings {
-    New-EWSettings -TopReserve $script:barHeight -NoMain:(-not $script:startMain) -CenterCommand:$script:centerCommand -Mode $(if ($script:fill) { 'Fill' } else { 'Compact' })
+    New-EWSettings -NoMain:(-not $script:startMain) -CenterCommand:$script:centerCommand -Mode $(if ($script:fill) { 'Fill' } else { 'Compact' })
 }
 
 $known = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
@@ -139,10 +140,10 @@ $bar.Margin = New-Pad 0 0 0 0; $bar.Padding = New-Pad 2 0 2 0
 $form.Controls.Add($bar)
 
 $grip = New-Object Windows.Forms.Label
-$grip.Text = 'EW'; $grip.AutoSize = $false; $grip.Size = New-Object Drawing.Size 28, 22; $grip.TextAlign = 'MiddleCenter'; $grip.Cursor = 'SizeAll'
+$grip.Text = 'EW'; $grip.AutoSize = $false; $grip.Size = New-Object Drawing.Size 28, 22; $grip.TextAlign = 'MiddleCenter'; $grip.Cursor = 'Hand'
 $grip.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold)
 $grip.ForeColor = $accent; $grip.Margin = New-Pad 2 3 4 3
-$tips.SetToolTip($grip, 'EuroWrapper. Drag to move, right-click for the menu.')
+$tips.SetToolTip($grip, 'EuroWrapper. Click to show or hide the toolbar, drag to move it, right-click for the menu.')
 $bar.Controls.Add($grip)
 
 $chips = New-Object Windows.Forms.FlowLayoutPanel
@@ -288,6 +289,14 @@ function Close-AllAndExit {
     Start-Work { param($s) $ErrorActionPreference = 'Stop'; Stop-EWLayout -Settings $s } @(, (Get-Settings))
 }
 
+function Set-Expanded([bool]$on) {
+    $script:expanded = $on
+    foreach ($c in $bar.Controls) { if ($c -ne $grip) { $c.Visible = $on } }
+    $grip.BackColor = if ($on) { $bg } else { $chipBg }
+    Set-EWState $base @{ Expanded = $on }
+    if ($on) { $icaoBox.Focus() | Out-Null }
+}
+
 function Move-ToDock {
     # Above the main window as last laid out (Fill moves it), else where it would go.
     $st = Get-EWState $base
@@ -340,15 +349,28 @@ $menuQuit.Add_Click({ Close-AllAndExit })
 $quitBtn.Add_Click({ Close-AllAndExit })
 
 # Events
-$grip.Add_MouseDown({
+# "EW" is a button: a click expands or collapses the toolbar, a drag moves it.
+$script:pressedAt = $null
+$grip.Add_MouseDown({ param($s, $e) if ($e.Button -eq 'Left') { $script:pressedAt = [Windows.Forms.Cursor]::Position } })
+$grip.Add_MouseMove({
     param($s, $e)
-    if ($e.Button -ne 'Left') { return }
+    if (-not $script:pressedAt -or $e.Button -ne 'Left') { return }
+    $moved = [Windows.Forms.Cursor]::Position
+    $limit = [Windows.Forms.SystemInformation]::DragSize
+    if ([Math]::Abs($moved.X - $script:pressedAt.X) -lt $limit.Width -and [Math]::Abs($moved.Y - $script:pressedAt.Y) -lt $limit.Height) { return }
+    $script:pressedAt = $null
     $before = $form.Location
     [EwLayout]::BeginDrag($form.Handle)
     if ($form.Location -ne $before) {
         $script:docked = $false
         Set-EWState $base @{ ToolbarX = $form.Left; ToolbarY = $form.Top }
     }
+})
+$grip.Add_MouseUp({
+    param($s, $e)
+    if ($e.Button -ne 'Left' -or -not $script:pressedAt) { return }
+    $script:pressedAt = $null
+    Set-Expanded (-not $script:expanded)
 })
 $icaoBox.Add_KeyDown({
     param($s, $e)
@@ -381,7 +403,7 @@ $timer.Add_Tick({
 # Start
 Update-View
 $form.PerformLayout()
-$script:barHeight = $form.Height   # the strip kept free above the main window
+Set-Expanded $script:expanded
 if ($script:docked) { Move-ToDock } else {
     $pt = New-Object Drawing.Point ([int]$state.ToolbarX), ([int]$state.ToolbarY)
     if (-not ([Windows.Forms.Screen]::AllScreens | Where-Object { $_.WorkingArea.Contains($pt) })) { $script:docked = $true; Move-ToDock } else { $form.Location = $pt }

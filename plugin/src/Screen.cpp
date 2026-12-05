@@ -1,6 +1,6 @@
 #include "Screen.h"
 
-#include "Command.h"
+#include "CommandLine.h"
 #include "Plugin.h"
 
 #include <algorithm>
@@ -33,27 +33,61 @@ std::string describe(const PixelRect& rect) {
 
 }  // namespace
 
+Screen::Screen(Plugin& plugin) : plugin_{plugin} { plugin_.attach(*this); }
+
+protocol::Reply Screen::execute(const Command& command) {
+    using protocol::Reply;
+    return std::visit(Overloaded{
+                          [this](const ShowView& show) {
+                              view_ = show.view;
+                              appliedTo_.reset();
+                              RequestRefresh();
+                              return Reply::Ok;
+                          },
+                          [this](const ReleaseView&) {
+                              view_.reset();
+                              appliedTo_.reset();
+                              return Reply::Ok;
+                          },
+                          [this](const ReportStatus&) {
+                              report(status());
+                              return Reply::Ok;
+                          },
+                          [this](const CentreProjection& centre) {
+                              if (!typeCommand(std::format(".dcenter {}", centre.airport))) return Reply::NotReady;
+                              appliedTo_.reset();  // .dcenter moves the view; put it back afterwards
+                              return Reply::Ok;
+                          },
+                          [this](const QueryReady&) { return asrLoaded_ ? Reply::Ok : Reply::NotReady; },
+                      },
+                      command);
+}
+
 bool Screen::OnCompileCommand(const char* commandLine) {
     const auto parsed = parseCommand(commandLine);
     if (!parsed) return false;
-
     if (!*parsed) {
         report(parsed->error().message);
-        return true;
+    } else if (std::holds_alternative<QueryReady>(**parsed)) {
+        report(asrLoaded_ ? "ready" : "not ready");
+    } else if (execute(**parsed) != protocol::Reply::Ok) {
+        report("not ready");
     }
-    std::visit(Overloaded{
-                   [this](const ShowView& show) {
-                       view_ = show.view;
-                       apply();
-                   },
-                   [this](const ReleaseView&) {
-                       view_.reset();
-                       appliedTo_.reset();
-                   },
-                   [this](const ReportStatus&) { report(status()); },
-               },
-               **parsed);
     return true;
+}
+
+void Screen::OnAsrContentLoaded(bool) {
+    asrLoaded_ = true;
+    loadFromAsr();
+}
+
+// Generated ASRs carry the window's view, so a new window comes up framed without being told.
+void Screen::loadFromAsr() {
+    for (const auto& [variable, prefix] : {std::pair{"Dcenter", ".ew dcenter "}, std::pair{"View", ".ew view "}}) {
+        const char* value = GetDataFromAsr(variable);
+        if (!value || !*value) continue;
+        if (const auto parsed = parseCommand(std::string{prefix} + value); parsed && *parsed) execute(**parsed);
+    }
 }
 
 void Screen::OnRefresh(HDC, int phase) {
@@ -62,6 +96,7 @@ void Screen::OnRefresh(HDC, int phase) {
 }
 
 void Screen::OnAsrContentToBeClosed() {
+    plugin_.detach(*this);
     // The SDK's contract: a plug-in-created screen frees itself as the last action here.
     delete this;
 }
@@ -105,8 +140,6 @@ std::string Screen::status() {
     return text;
 }
 
-void Screen::report(std::string_view message) {
-    if (auto* plugin = GetPlugIn()) Plugin::report(*plugin, message);
-}
+void Screen::report(std::string_view message) { Plugin::report(plugin_, message); }
 
 }  // namespace ew

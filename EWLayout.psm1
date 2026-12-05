@@ -402,6 +402,31 @@ public static class EwLayout {
         PostMessage(edit, 0x0101, (IntPtr)0x0D, unchecked((IntPtr)(int)0xC01C0001)); // WM_KEYUP
     }
 
+    // ---- EuroWrapper plug-in channel (plugin/src/Protocol.h) ----
+    [StructLayout(LayoutKind.Sequential)] struct COPYDATASTRUCT { public IntPtr dwData; public int cbData; public IntPtr lpData; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, ref COPYDATASTRUCT l, uint flags, uint timeout, out IntPtr result);
+
+    // The plug-in's hidden message-only window in that process, or zero.
+    public static IntPtr FindChannel(int pid) {
+        return FindWindowEx(new IntPtr(-3), IntPtr.Zero, "EuroWrapperChannel", "EW-" + pid);   // HWND_MESSAGE
+    }
+
+    // Sends an ".ew" command; returns the plug-in's reply (1 ok, 2 invalid, 3 not ready, 0 not handled) or -1 on timeout.
+    public static int SendChannel(IntPtr h, string text, int timeoutMs) {
+        byte[] bytes = Encoding.UTF8.GetBytes(text);
+        IntPtr memory = Marshal.AllocHGlobal(bytes.Length);
+        try {
+            Marshal.Copy(bytes, 0, memory, bytes.Length);
+            var data = new COPYDATASTRUCT { dwData = new IntPtr(0x45570001), cbData = bytes.Length, lpData = memory };
+            IntPtr result;
+            if (SendMessageTimeout(h, 0x004A, IntPtr.Zero, ref data, 0x0002, (uint)timeoutMs, out result) == IntPtr.Zero) return -1;   // WM_COPYDATA, SMTO_ABORTIFHUNG
+            return result.ToInt32();
+        } finally {
+            Marshal.FreeHGlobal(memory);
+        }
+    }
+
     // Asks a window to close (WM_CLOSE).
     public static void Close(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
 
@@ -413,7 +438,7 @@ public static class EwLayout {
 }
 '@
 }
-if (-not [EwLayout].GetMethod('ClientIs')) {
+if (-not [EwLayout].GetMethod('SendChannel')) {
     # Types can't be unloaded: a session that loaded an older EWLayout.psm1 keeps that class.
     throw 'An older EWLayout version is loaded in this PowerShell session. Start a new PowerShell window.'
 }
@@ -681,6 +706,36 @@ function Write-EWListSettings {
     if ($sources.ContainsKey('SCREEN')) { "Settings`tSettingsfileSCREEN`t$(& $copy $sources['SCREEN'] $screenTransform)" }
 }
 
+function Format-EWView {
+    <# "<lat> <lon> <px per metre> <top> <bottom>" for ".ew view" and the ASR's EuroWrapper:View. #>
+    param([Parameter(Mandatory)]$Settings, [Parameter(Mandatory)]$Frame, [Parameter(Mandatory)][double]$Scale)
+    [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:F6} {1:F6} {2:F6} 0 {3}',
+                     $Frame.Lat, $Frame.Lon, $Scale, $Settings.ChatTabsHeight)
+}
+
+function Send-EWPluginCommand {
+    <#
+      Waits until the EuroWrapper plug-in in the process reports a loaded ASR, then sends the
+      commands through its channel and checks each reply. $false when the process has no channel
+      (a plug-in built before the channel existed); throws when the plug-in rejects a command.
+    #>
+    param([Parameter(Mandatory)][int]$ProcessId, [Parameter(Mandatory)][string[]]$Commands,
+          [Parameter(Mandatory)][datetime]$Until, [int]$ChannelWaitSeconds = 20)
+    $channelDeadline = (Get-Date).AddSeconds($ChannelWaitSeconds)
+    while ($true) {
+        $channel = [EwLayout]::FindChannel($ProcessId)
+        if ($channel -ne [IntPtr]::Zero -and [EwLayout]::SendChannel($channel, '.ew ready', 2000) -eq 1) { break }
+        if ($channel -eq [IntPtr]::Zero -and (Get-Date) -gt $channelDeadline) { return $false }
+        if ((Get-Date) -gt $Until) { throw "Timed out waiting for the EuroWrapper plug-in in process $ProcessId." }
+        Start-Sleep -Milliseconds 250
+    }
+    foreach ($c in $Commands) {
+        $reply = [EwLayout]::SendChannel($channel, $c, 5000)
+        if ($reply -ne 1) { throw "EuroWrapper did not accept '$c' (reply $reply)." }
+    }
+    $true
+}
+
 function Write-EWFiles {
     <# Writes "EW <ICAO>.prf" and "EW\EW <ICAO> GROUND.asr" for each planned airport. Adds ProfileFile to each plan item. #>
     param([Parameter(Mandatory)]$Settings, [Parameter(Mandatory)]$Plan)
@@ -700,7 +755,12 @@ function Write-EWFiles {
         $area = 'WINDOWAREA:' + (([EwLayout]::Area($a.Frame, $Plan.Scale, $p.W, $p.H - $S.CommandBarHeight) |
                 ForEach-Object { $_.ToString('F6', $inv) }) -join ':')
         $asrFile = Join-Path $asrDir "$script:Prefix $($a.Icao) GROUND.asr"
-        [IO.File]::WriteAllLines($asrFile, [string[]]($asrLines -replace '^WINDOWAREA:.*', $area), $script:Latin1)
+        $lines = @($asrLines -replace '^WINDOWAREA:.*', $area | Where-Object { $_ -notlike 'PLUGIN:EuroWrapper:*' })
+        if ($S.UsePlugin) {
+            # Read by the plug-in when the ASR loads, so a new window comes up framed without commands.
+            $lines += "PLUGIN:EuroWrapper:Dcenter:$($a.Icao)", "PLUGIN:EuroWrapper:View:$(Format-EWView $S $a.Frame $Plan.Scale)"
+        }
+        [IO.File]::WriteAllLines($asrFile, [string[]]$lines, $script:Latin1)
 
         # Profile paths are relative to the profile's folder, written with a leading backslash.
         $rel = $asrFile.Substring($S.DataFolder.Length)
@@ -821,7 +881,7 @@ function Invoke-EWLayout {
 
     $jobs = @()
     if (-not $S.NoMain) {
-        $jobs += [pscustomobject]@{ Name = 'main'; Profile = (Write-EWMainProfile $S); Place = $plan.Main; ReopenAsr = $false; Commands = @() }
+        $jobs += [pscustomobject]@{ Name = 'main'; Profile = (Write-EWMainProfile $S); Place = $plan.Main; ReopenAsr = $false; Commands = @(); ChannelCommands = @() }
     }
     foreach ($a in $plan.Airports) {
         $p = $a.Place
@@ -831,13 +891,15 @@ function Invoke-EWLayout {
             # of a projection centred elsewhere; it also moves the view, so .ew view comes after.
             # The plug-in then keeps that centre and scale whatever the window's size.
             $f = $a.Frame
-            $commands = @(".dcenter $($a.Icao)") + @([string]::Format([Globalization.CultureInfo]::InvariantCulture, '.ew view {0:F6} {1:F6} {2:F6} 0 {3}', $f.Lat, $f.Lon, $plan.Scale, $S.ChatTabsHeight))
+            $commands = @(".dcenter $($a.Icao)", ".ew view $(Format-EWView $S $f $plan.Scale)")
+            $channelCommands = @(".ew dcenter $($a.Icao)", ".ew view $(Format-EWView $S $f $plan.Scale)")
             $reopen = $false
         } else {
             $commands = @(".dcenter $($a.Icao)") + @(if ($S.CenterCommand) { ".center $($a.Icao)" })
+            $channelCommands = @()
             $reopen = $true
         }
-        $jobs += [pscustomobject]@{ Name = $a.Icao; Profile = $a.ProfileFile; Place = $p; ReopenAsr = $reopen; Commands = $commands }
+        $jobs += [pscustomobject]@{ Name = $a.Icao; Profile = $a.ProfileFile; Place = $p; ReopenAsr = $reopen; Commands = $commands; ChannelCommands = $channelCommands }
     }
 
     # Start what is missing, then arrange each window as soon as it is ready.
@@ -863,7 +925,7 @@ function Invoke-EWLayout {
         }
         if ($j.Started) {
             [void]$j.Process.WaitForInputIdle(30000)
-            Start-Sleep -Seconds 1
+            if (-not $j.ChannelCommands) { Start-Sleep -Seconds 1 }
         }
         [void][EwLayout]::PlaceClient($h, $j.Place.X, $j.Place.Y, $j.Place.W, $j.Place.H)
         $j | Add-Member -Force Handle $h
@@ -873,7 +935,9 @@ function Invoke-EWLayout {
             [EwLayout]::OpenFastKeyAsr($h, 1)
             Start-Sleep -Seconds 2
         }
-        foreach ($c in $j.Commands) { [EwLayout]::SendCommand($h, $c); Start-Sleep -Milliseconds 400 }
+        $sent = $j.ChannelCommands -and (Send-EWPluginCommand -ProcessId $j.Process.Id -Commands $j.ChannelCommands -Until $deadline)
+        if ($j.ChannelCommands -and -not $sent) { "  $($j.Name): no EuroWrapper channel (plug-in from an older build); typing the commands" }
+        if (-not $sent) { foreach ($c in $j.Commands) { [EwLayout]::SendCommand($h, $c); Start-Sleep -Milliseconds 400 } }
         "Arranged $($j.Name)"
     }
     # Windows that finished starting up after they were placed can have shifted.

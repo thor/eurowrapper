@@ -1,0 +1,21 @@
+#pragma once
+
+#include <cstdint>
+#include <string_view>
+
+// The contract with EWLayout.psm1, which finds each EuroScope process's channel window and sends
+// it the same text as the typed ".ew" commands in a WM_COPYDATA message.
+namespace ew::protocol {
+
+inline constexpr std::wstring_view windowClass = L"EuroWrapperChannel";
+inline constexpr std::wstring_view windowTitlePrefix = L"EW-";  // followed by the process id
+inline constexpr std::uintptr_t copyDataTag = 0x45570001;       // COPYDATASTRUCT::dwData
+
+enum class Reply : int {
+    NotHandled = 0,  // not an .ew command
+    Ok = 1,
+    Invalid = 2,     // malformed command
+    NotReady = 3,    // no radar screen with a loaded ASR yet, or no command line to type into
+};
+
+}  // namespace ew::protocol

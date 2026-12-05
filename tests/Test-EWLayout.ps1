@@ -96,6 +96,9 @@ if ((Test-Path -LiteralPath $defaults.Profile) -and (Test-Path -LiteralPath $def
         if ($s.UsePlugin) {
             Assert-That (@($prf -match "^Plugins`tPlugin\d+`t\\EW\\EWPlugin\.dll$").Count -eq 1) 'profile loads the plug-in'
             Assert-That (Test-Path (Join-Path $sandbox 'EW\EWPlugin.dll')) 'plug-in installed'
+            $asr = & $read ((@($prf -match "^RecentFiles`tRecent1`t") -split "`t")[2])
+            Assert-That (@($asr -match '^PLUGIN:EuroWrapper:Dcenter:ENGM$').Count -eq 1) 'ASR carries the projection centre'
+            Assert-That (@($asr -match '^PLUGIN:EuroWrapper:View:[\d.]+ [\d.]+ [\d.]+ 0 \d+$').Count -eq 1) 'ASR carries the view'
             '  profile and plug-in files: checked'
         } else {
             '  profile files: checked (plug-in not built; run "mise run build" to include it)'

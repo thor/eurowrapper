@@ -17,6 +17,8 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 - Nothing needs admin: `Start-EWEuroScope` starts EuroScope with `__COMPAT_LAYER=RunAsInvoker` (EuroScope then logs a harmless `ipaddr.txt` error). Windows strips that variable from child processes, so a script cannot detect it.
 - Screenshots: `Graphics.CopyFromScreen` works; `PrintWindow` returns black for the radar.
 - Plug-in output (`.ew status`) appears in the "EuroWrapper" chat tab, which is not selected by default: post `WM_LBUTTONDOWN/UP` to the tab label (no cursor move), then screenshot.
+- The toolbar writes `EW state.json` (expanded state, position, options): back it up before starting a test toolbar and restore it after.
+- The plug-in answers on a channel: `[EwLayout]::SendChannel([EwLayout]::FindChannel(<pid>), '.ew ready', 2000)` returns 1 once its ASR is loaded (codes in `plugin/src/Protocol.h`).
 - UI Automation sees every WinForms control as a Pane; drive the toolbar with `WM_SETTEXT` on its EDIT child and `BM_CLICK` on its BUTTON children (find them by class and text).
 
 ## Traps
@@ -32,6 +34,8 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 
 - `GetRadarArea()` excludes the toolbar and chat lines; only the chat tab labels (one row per message handler) overlap its bottom, hence `ChatTabsHeight`.
 - `.dcenter <ICAO>` sets the projection centre, not just the view: without it an airport far from the previous centre is drawn distorted. Every airport window needs it, before `.ew view` (it moves the view).
+- Lists: EuroScope's own (SIL, SEL, DEP, ARR, FP, CONFLICT, PILOTING) have `m_Visible`/`m_X`/`m_Y` per section in the files the profile's `Settingsfile<LIST>` lines name; plug-in lists (TopSky's SECTOR LIST etc.) are `<plug-in>:ACList/<title>/m_Visible` lines in `SettingsfilePLUGINS`; the METAR, controller and aircraft panels are flags in `SettingsfileSCREEN`. The SDK cannot show or hide them, so EW windows get edited copies (`Write-EWListSettings`).
+- The SDK has no call for `.dcenter` or any EuroScope command: the plug-in types into its own command line (`CommandLine.cpp`).
 - `SetDisplayArea` makes the view cover the given area, growing it to the view's aspect; an area computed with the radar area's exact aspect therefore maps one-to-one.
 - Without the plug-in, the startup ASR's area is widened to the dialog's initial shape and kept, so the layout reopens the ASR through fast key 1 (`F1`, then `WM_CHAR '1'`) after sizing the window. Reverse-engineering notes (addresses, fast-key path, `.dcenter`) live in the comments of both `.ps1` scripts.
 - A window's border can still change after the first move during startup; `PlaceClient` re-measures and the layout re-checks every window at the end.
