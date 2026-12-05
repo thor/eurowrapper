@@ -19,10 +19,17 @@
   The radar view keeps -ToolbarHeight px clear at the top and -MessageAreaHeight px at the
   bottom, because EuroScope draws its toolbar and message panel over the radar there.
 
-  Each window gets the airport's shape, all at one common scale (pixels per metre). The
-  scale is the largest at which every window fits beside the main window. The main window
-  is centred at full height (less -TopReserve). Airports are shelf-packed into the left and
-  right columns, aligned towards the main window.
+  All airport windows share one scale (pixels per metre): the largest at which every airport
+  fits beside a main window of -MainWidthFraction of the screen width. Airports are
+  shelf-packed into the left and right columns. The main window is full height (less
+  -TopReserve).
+
+  Layout modes (-Mode):
+    Fill     (default) The main window grows as wide as the airports allow at that scale, and
+             the airport windows are stretched to tile the side columns without gaps.
+             Airports stay centred; the extra space shows their surroundings.
+    Compact  The main window keeps -MainWidthFraction; each window has its airport's shape,
+             aligned towards the main window, and the rest of the screen stays empty.
 
   Framing:
     default         Tight around the airport's layout; the ASR area itself centres the view.
@@ -71,6 +78,9 @@ param(
     [string]$MainProfile = $Profile,
     [switch]$NoMain,
     [switch]$CenterCommand,
+    # Fill (default): the main window takes all spare width and the airport windows tile the
+    # side columns. Compact: fixed main width; windows only as large as their airport.
+    [ValidateSet('Fill', 'Compact')] [string]$Mode = 'Fill',
     [string]$EuroScope = 'C:\Program Files (x86)\EuroScope\EuroScope.exe',
     [ValidateRange(0.1, 0.9)] [double]$MainWidthFraction = 0.4,
     [double]$MarginMeters = 100,

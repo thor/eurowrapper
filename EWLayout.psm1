@@ -175,43 +175,54 @@ public static class EwLayout {
         return new[] { bottom, f.Lon - halfLon, top, f.Lon + halfLon };
     }
 
-    // Shelf-packs the windows into the two side columns. Returns null if they don't fit.
-    static List<EwPlacement> TryPack(List<EwFrame> frames, double s, int bar, int minW, int minH,
-                                     int[] left, int[] right, int gap) {
-        var items = new List<KeyValuePair<EwFrame, int[]>>();
-        foreach (var f in frames) items.Add(new KeyValuePair<EwFrame, int[]>(f, ClientSize(f, s, bar, minW, minH)));
-        items.Sort((p, q) => q.Value[1].CompareTo(p.Value[1]));
+    class Shelf { public int Y, H, Used; public List<EwPlacement> Items = new List<EwPlacement>(); }
 
-        int[][] regions = { left, right };                                          // x, y, w, h
-        var shelves = new List<int[]>[] { new List<int[]>(), new List<int[]>() };  // y, height, used width
+    // Shelf-packs the windows into the two columns (x, y, w, h) at scale s, tallest first; each
+    // goes to the less-filled column where it fits. Item X and Y are relative to the column.
+    // Returns null if they don't fit.
+    static List<Shelf>[] PackShelves(List<EwFrame> frames, double s, int bar, int minW, int minH,
+                                     int[] left, int[] right, int gap) {
+        var items = new List<EwPlacement>();
+        foreach (var f in frames) {
+            int[] sz = ClientSize(f, s, bar, minW, minH);
+            items.Add(new EwPlacement { Icao = f.Icao, W = sz[0], H = sz[1] });
+        }
+        items.Sort((p, q) => q.H.CompareTo(p.H));
+
+        int[][] regions = { left, right };
+        var shelves = new List<Shelf>[] { new List<Shelf>(), new List<Shelf>() };
         var used = new long[2];
-        var placed = new List<KeyValuePair<int, EwPlacement>>();
         foreach (var it in items) {
-            int w = it.Value[0], h = it.Value[1];
-            int best = -1; int[] bestShelf = null;
+            Shelf target = null; int best = -1;
             foreach (int r in (used[0] <= used[1] ? new[] { 0, 1 } : new[] { 1, 0 })) {
                 foreach (var sh in shelves[r])
-                    if (h <= sh[1] && sh[2] + gap + w <= regions[r][2]) { best = r; bestShelf = sh; break; }
-                if (best >= 0) break;
-                int y = 0; foreach (var sh in shelves[r]) y += sh[1] + gap;
-                if (w <= regions[r][2] && y + h <= regions[r][3]) {
-                    bestShelf = new[] { y, h, -gap }; shelves[r].Add(bestShelf); best = r; break;
+                    if (it.H <= sh.H && sh.Used + gap + it.W <= regions[r][2]) { target = sh; break; }
+                if (target == null) {
+                    int y = 0; foreach (var sh in shelves[r]) y += sh.H + gap;
+                    if (it.W <= regions[r][2] && y + it.H <= regions[r][3]) {
+                        target = new Shelf { Y = y, H = it.H, Used = -gap }; shelves[r].Add(target);
+                    }
                 }
+                if (target != null) { best = r; break; }
             }
-            if (best < 0) return null;
-            int x = bestShelf[2] + gap;
-            bestShelf[2] = x + w;
-            used[best] += (long)w * h;
-            placed.Add(new KeyValuePair<int, EwPlacement>(best, new EwPlacement { Icao = it.Key.Icao, X = x, Y = bestShelf[0], W = w, H = h }));
+            if (target == null) return null;
+            it.X = target.Used + gap; it.Y = target.Y;
+            target.Used = it.X + it.W;
+            target.Items.Add(it);
+            used[best] += (long)it.W * it.H;
         }
-        // Columns hug the main window (left column right-aligned) and are centred vertically.
+        return shelves;
+    }
+
+    // Compact: windows keep their size; columns hug the main window (left column right-aligned)
+    // and are centred vertically.
+    static List<EwPlacement> Compact(List<Shelf>[] shelves, int[] left, int[] right, int gap) {
+        int[][] regions = { left, right };
         var result = new List<EwPlacement>();
         for (int r = 0; r < 2; r++) {
-            int total = -gap; foreach (var sh in shelves[r]) total += sh[1] + gap;
+            int total = -gap; foreach (var sh in shelves[r]) total += sh.H + gap;
             int yOff = regions[r][1] + Math.Max(0, (regions[r][3] - total) / 2);
-            foreach (var kv in placed) {
-                if (kv.Key != r) continue;
-                var p = kv.Value;
+            foreach (var sh in shelves[r]) foreach (var p in sh.Items) {
                 p.X = r == 0 ? regions[r][0] + regions[r][2] - p.X - p.W : regions[r][0] + p.X;
                 p.Y += yOff;
                 result.Add(p);
@@ -220,17 +231,99 @@ public static class EwLayout {
         return result;
     }
 
-    public static List<EwPlacement> Pack(List<EwFrame> frames, int bar, int minW, int minH,
-                                         int[] left, int[] right, int gap, out double scale) {
+    // Splits total into parts proportional to sizes (integers that add up to total).
+    static int[] Spread(List<int> sizes, int total) {
+        long sum = 0; foreach (int v in sizes) sum += v;
+        var r = new int[sizes.Count]; int acc = 0;
+        for (int i = 0; i < sizes.Count; i++) {
+            r[i] = i == sizes.Count - 1 ? total - acc : (int)(total * (long)sizes[i] / Math.Max(1, sum));
+            acc += r[i];
+        }
+        return r;
+    }
+
+    // Fill: shelves are stretched to the column's full height and windows to its full width,
+    // in proportion to their packed sizes, so the columns are tiled without gaps.
+    static List<EwPlacement> Fill(List<Shelf>[] shelves, int[] left, int[] right, int gap) {
+        int[][] regions = { left, right };
+        var result = new List<EwPlacement>();
+        for (int r = 0; r < 2; r++) {
+            var col = shelves[r];
+            if (col.Count == 0) continue;
+            var hs = new List<int>(); foreach (var sh in col) hs.Add(sh.H);
+            int[] newH = Spread(hs, regions[r][3] - gap * (col.Count - 1));
+            int y = regions[r][1];
+            for (int i = 0; i < col.Count; i++) {
+                var ws = new List<int>(); foreach (var p in col[i].Items) ws.Add(p.W);
+                int[] newW = Spread(ws, regions[r][2] - gap * (ws.Count - 1));
+                int x = 0;
+                for (int k = 0; k < col[i].Items.Count; k++) {
+                    var p = col[i].Items[k];
+                    p.W = newW[k]; p.H = newH[i];
+                    p.X = r == 0 ? regions[r][0] + regions[r][2] - x - p.W : regions[r][0] + x;
+                    p.Y = y;
+                    x += p.W + gap;
+                    result.Add(p);
+                }
+                y += newH[i] + gap;
+            }
+        }
+        return result;
+    }
+
+    // The largest scale at which the windows fit into the columns.
+    static double MaxScale(List<EwFrame> frames, int bar, int minW, int minH, int[] left, int[] right, int gap) {
         double lo = 1e-4, hi = 5;
-        if (TryPack(frames, lo, bar, minW, minH, left, right, gap) == null)
+        if (PackShelves(frames, lo, bar, minW, minH, left, right, gap) == null)
             throw new Exception("The airport windows don't fit beside the main window even at minimum size; reduce MainWidthFraction, MinWidth or MinHeight.");
         for (int i = 0; i < 50; i++) {
             double mid = Math.Sqrt(lo * hi);
-            if (TryPack(frames, mid, bar, minW, minH, left, right, gap) != null) lo = mid; else hi = mid;
+            if (PackShelves(frames, mid, bar, minW, minH, left, right, gap) != null) lo = mid; else hi = mid;
         }
-        scale = lo;
-        return TryPack(frames, lo, bar, minW, minH, left, right, gap);
+        return lo;
+    }
+
+    // Side columns (x, y, w, h) beside a centred main window of width mainW in area (x, y, w, h).
+    static int[][] Columns(int[] area, int mainW, int gap) {
+        int mainX = area[0] + (area[2] - mainW) / 2;
+        return new[] {
+            new[] { area[0], area[1], mainX - area[0] - gap, area[3] },
+            new[] { mainX + mainW + gap, area[1], area[0] + area[2] - mainX - mainW - gap, area[3] }
+        };
+    }
+
+    public static List<EwPlacement> Pack(List<EwFrame> frames, int bar, int minW, int minH,
+                                         int[] left, int[] right, int gap, out double scale) {
+        scale = MaxScale(frames, bar, minW, minH, left, right, gap);
+        return Compact(PackShelves(frames, scale, bar, minW, minH, left, right, gap), left, right, gap);
+    }
+
+    // Fill layout in area (x, y, w, h): the scale Pack reaches beside a main window of minMainW,
+    // then the widest centred main window at which the windows still fit at that scale. Each
+    // side column is trimmed to the width its windows use (an empty one disappears), the main
+    // window takes the rest, and the windows are stretched to tile the columns.
+    // main receives the main window's x and width.
+    public static List<EwPlacement> PackFill(List<EwFrame> frames, int bar, int minW, int minH,
+                                             int[] area, int minMainW, int gap, out double scale, out int[] main) {
+        int[][] c = Columns(area, minMainW, gap);
+        scale = MaxScale(frames, bar, minW, minH, c[0], c[1], gap);
+        int lo = minMainW, hi = area[2];
+        while (lo < hi) {
+            int mid = (lo + hi + 1) / 2;
+            int[][] m = Columns(area, mid, gap);
+            if (m[0][2] >= 0 && m[1][2] >= 0 && PackShelves(frames, scale, bar, minW, minH, m[0], m[1], gap) != null) lo = mid;
+            else hi = mid - 1;
+        }
+        c = Columns(area, lo, gap);
+        var shelves = PackShelves(frames, scale, bar, minW, minH, c[0], c[1], gap);
+        var need = new int[2];
+        for (int r = 0; r < 2; r++) foreach (var sh in shelves[r]) need[r] = Math.Max(need[r], sh.Used);
+        int mainX = area[0] + (need[0] > 0 ? need[0] + gap : 0);
+        int mainR = area[0] + area[2] - (need[1] > 0 ? need[1] + gap : 0);
+        main = new[] { mainX, mainR - mainX };
+        int[] left  = { area[0], area[1], need[0], area[3] };
+        int[] right = { area[0] + area[2] - need[1], area[1], need[1], area[3] };
+        return Fill(shelves, left, right, gap);
     }
 
     // ---- Win32 ----
@@ -309,6 +402,10 @@ public static class EwLayout {
 }
 '@
 }
+if (-not [EwLayout].GetMethod('PackFill')) {
+    # Types can't be unloaded: a session that loaded an older EWLayout.psm1 keeps that class.
+    throw 'An older EWLayout version is loaded in this PowerShell session. Start a new PowerShell window.'
+}
 
 $script:Latin1 = [Text.Encoding]::GetEncoding(28591)   # byte-for-byte round trip of EuroScope's ANSI files
 $script:Prefix = 'EW'                                   # EuroWrapper: prefix of every generated file
@@ -325,6 +422,10 @@ function New-EWSettings {
         [string]$MainProfile,
         [switch]$NoMain,
         [switch]$CenterCommand,
+        # Fill: the main window takes all width the airports don't need, and the airport
+        # windows are stretched to tile the side columns (same scale, more surroundings).
+        # Compact: fixed main width (MainWidthFraction); windows only as large as their airport.
+        [ValidateSet('Fill', 'Compact')] [string]$Mode = 'Fill',
         [string]$EuroScope = 'C:\Program Files (x86)\EuroScope\EuroScope.exe',
         [ValidateRange(0.1, 0.9)] [double]$MainWidthFraction = 0.4,
         [double]$MarginMeters = 100,
@@ -340,7 +441,7 @@ function New-EWSettings {
     if (-not $MainProfile) { $MainProfile = $Profile }
     [pscustomobject]@{
         Profile = $Profile; SectorProfile = $SectorProfile; Asr = $Asr; MainProfile = $MainProfile
-        NoMain = $NoMain.IsPresent; CenterCommand = $CenterCommand.IsPresent; EuroScope = $EuroScope
+        NoMain = $NoMain.IsPresent; CenterCommand = $CenterCommand.IsPresent; Mode = $Mode; EuroScope = $EuroScope
         MainWidthFraction = $MainWidthFraction; MarginMeters = $MarginMeters; Gap = $Gap
         MinWidth = $MinWidth; MinHeight = $MinHeight; ToolbarHeight = $ToolbarHeight
         MessageAreaHeight = $MessageAreaHeight; CommandBarHeight = $CommandBarHeight
@@ -437,7 +538,17 @@ function Get-EWPlan {
         foreach ($a in $apts) { $frames.Add([EwLayout]::Frame($a, $S.CenterCommand, $S.ToolbarHeight, $S.MessageAreaHeight)) }
     }
     $scale = 0.0
-    $places = [EwLayout]::Pack($frames, $S.CommandBarHeight, $S.MinWidth, $S.MinHeight, $screen.Left, $screen.Right, $S.Gap, [ref]$scale)
+    $main = $screen.Main
+    if ($S.Mode -eq 'Fill') {
+        # MainWidthFraction is the main window's minimum width; it grows into all spare width.
+        $wa = $screen.WorkArea
+        $mainXW = $null
+        $places = [EwLayout]::PackFill($frames, $S.CommandBarHeight, $S.MinWidth, $S.MinHeight,
+                    [int[]]($wa.X, $wa.Y, $wa.Width, $wa.Height), $screen.Main.W, $S.Gap, [ref]$scale, [ref]$mainXW)
+        $main = [pscustomobject]@{ X = $mainXW[0]; Y = $screen.Main.Y; W = $mainXW[1]; H = $screen.Main.H }
+    } else {
+        $places = [EwLayout]::Pack($frames, $S.CommandBarHeight, $S.MinWidth, $S.MinHeight, $screen.Left, $screen.Right, $S.Gap, [ref]$scale)
+    }
     $items = foreach ($f in $frames) {
         [pscustomobject]@{
             Icao   = $f.Icao
@@ -446,7 +557,10 @@ function Get-EWPlan {
             Place  = $places | Where-Object Icao -eq $f.Icao
         }
     }
-    [pscustomobject]@{ Sector = $sector; Scale = $scale; Screen = $screen; Main = $screen.Main; Airports = @($items) }
+    [pscustomobject]@{
+        Sector = $sector; Scale = $scale; Screen = $screen; Main = $main; Airports = @($items)
+        Strip  = [pscustomobject]@{ X = $main.X; Y = $screen.Strip.Y; W = $main.W; H = $screen.Strip.H }   # above the main window
+    }
 }
 
 function Write-EWFiles {
@@ -550,8 +664,10 @@ function Invoke-EWLayout {
     $Airports = ConvertTo-EWIcaoList $Airports
     "Measuring $(if ($Airports.Count) { $Airports -join ', ' } else { 'no airports' }) ..."
     $plan = Get-EWPlan -Settings $S -Airports $Airports
-    if ($plan.Airports.Count) { "Common scale: {0:N3} px/m ({1:N1} m per px)" -f $plan.Scale, (1 / $plan.Scale) }
+    if ($plan.Airports.Count) { "Common scale: {0:N3} px/m ({1:N1} m per px), {2} layout" -f $plan.Scale, (1 / $plan.Scale), $S.Mode }
+    if (-not $S.NoMain) { "  main: {0} x {1} px at ({2},{3})" -f $plan.Main.W, $plan.Main.H, $plan.Main.X, $plan.Main.Y }
     Write-EWFiles -Settings $S -Plan $plan
+    Set-EWState $S @{ StripX = $plan.Strip.X; StripY = $plan.Strip.Y; StripW = $plan.Strip.W }   # where the toolbar docks
 
     $running = @(Get-EWInstance $S)
     $existing = @{}

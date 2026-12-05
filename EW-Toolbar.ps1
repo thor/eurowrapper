@@ -10,8 +10,9 @@
   closes on Apply (click + to keep it).
 
   The toolbar sits in a strip kept free above the main window. Drag it by "EW" to move it;
-  right-click "EW" for the menu (main window on/off, .center framing, close all windows,
-  dock, exit). Exiting the toolbar leaves the EuroScope windows running.
+  right-click "EW" for the menu (main window on/off, .center framing, Fill/Compact layout,
+  close all windows, dock, exit). In Fill layout (the default) the toolbar follows the main
+  window, which moves and resizes with the set of airports. Exiting the toolbar leaves the EuroScope windows running.
 
   The layout runs in the background (EWLayout.psm1, the same engine as
   Start-EuroScopeLayout.ps1), so the toolbar stays responsive while EuroScope starts.
@@ -40,11 +41,12 @@ $base = New-EWSettings
 $state = Get-EWState $base
 $script:startMain = if ($null -ne $state.StartMain) { [bool]$state.StartMain } else { $true }
 $script:centerCommand = [bool]$state.CenterCommand
+$script:fill = $state.LayoutMode -ne 'Compact'
 $script:docked = -not ($null -ne $state.ToolbarX -and $null -ne $state.ToolbarY)
 $script:barHeight = 28
 
 function Get-Settings {
-    New-EWSettings -TopReserve $script:barHeight -NoMain:(-not $script:startMain) -CenterCommand:$script:centerCommand
+    New-EWSettings -TopReserve $script:barHeight -NoMain:(-not $script:startMain) -CenterCommand:$script:centerCommand -Mode $(if ($script:fill) { 'Fill' } else { 'Compact' })
 }
 
 $known = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
@@ -98,6 +100,7 @@ function Receive-Work {
     if ($failed) { $script:log += "ERROR: $($failed.Message)"; Set-Status $failed.Message -Problem }
     Update-Running
     Update-View
+    if ($script:docked) { Move-ToDock }   # the main window may have moved
 }
 
 # ---- UI ----
@@ -240,6 +243,7 @@ function Update-View {
     $tips.SetToolTip($applyBtn, $(if ($parts) { 'Apply: ' + ($parts -join '; ') } else { 'Move and re-frame all windows' }))
     $menuMain.Checked = $script:startMain
     $menuCenter.Checked = $script:centerCommand
+    $menuFill.Checked = $script:fill
     $menuCloseAll.Enabled = -not $busy
 }
 
@@ -265,7 +269,9 @@ function Invoke-Apply {
 }
 
 function Move-ToDock {
-    $strip = (Get-EWScreenLayout (Get-Settings)).Strip
+    # Above the main window as last laid out (Fill moves it), else where it would go.
+    $st = Get-EWState $base
+    $strip = if ($null -ne $st.StripW) { [pscustomobject]@{ X = $st.StripX; Y = $st.StripY; W = $st.StripW } } else { (Get-EWScreenLayout (Get-Settings)).Strip }
     $form.Location = New-Object Drawing.Point ([int]($strip.X + ($strip.W - $form.Width) / 2)), $strip.Y
 }
 
@@ -276,7 +282,8 @@ $menuCloseAll = $menu.Items.Add('Close all EW windows')
 [void]$menu.Items.Add('-')
 $menuMain = New-Object Windows.Forms.ToolStripMenuItem 'Main window'
 $menuCenter = New-Object Windows.Forms.ToolStripMenuItem 'Centre on reference point (.center)'
-[void]$menu.Items.Add($menuMain); [void]$menu.Items.Add($menuCenter)
+$menuFill = New-Object Windows.Forms.ToolStripMenuItem 'Fill screen (main window takes spare width)'
+[void]$menu.Items.Add($menuMain); [void]$menu.Items.Add($menuCenter); [void]$menu.Items.Add($menuFill)
 [void]$menu.Items.Add('-')
 $menuDock = $menu.Items.Add('Dock above main window')
 $menuExit = $menu.Items.Add('Exit toolbar (windows stay open)')
@@ -296,6 +303,11 @@ $menuCenter.Add_Click({
     $script:centerCommand = -not $script:centerCommand
     Set-EWState $base @{ CenterCommand = $script:centerCommand }
     Update-View; Set-Status "Framing $(if ($script:centerCommand) { 'on reference point' } else { 'tight' }). Press Apply."
+})
+$menuFill.Add_Click({
+    $script:fill = -not $script:fill
+    Set-EWState $base @{ LayoutMode = $(if ($script:fill) { 'Fill' } else { 'Compact' }) }
+    Update-View; Set-Status "Layout $(if ($script:fill) { 'fills the screen' } else { 'compact' }). Press Apply."
 })
 $menuDock.Add_Click({
     $script:docked = $true
