@@ -455,6 +455,10 @@ function New-EWSettings {
         # With the plug-in: EuroScope's radar area already excludes the toolbar and chat lines,
         # but the chat tab labels (one row per message handler) are drawn over its bottom.
         [int]$ChatTabsHeight = 40,
+        # Lists airport windows show; every other list is hidden. Names: EuroScope's lists (SIL, SEL,
+        # DEP, ARR, FP, CONFLICT, PILOTING), screen panels (METAR, CONTROLLERS, AIRCRAFT), and plug-in
+        # lists by title (e.g. "SECTOR LIST").
+        [string[]]$AirportLists = @('METAR'),
         [switch]$NoPlugin
     )
     if (-not $MainProfile) { $MainProfile = $Profile }
@@ -468,6 +472,7 @@ function New-EWSettings {
         DataFolder = Split-Path $Profile
         PluginPath = $PluginPath
         ChatTabsHeight = $ChatTabsHeight
+        AirportLists = $AirportLists
         UsePlugin = (-not $NoPlugin) -and (Test-Path -LiteralPath $PluginPath)
     }
 }
@@ -611,6 +616,71 @@ function Install-EWPlugin {
     "Plugins`tPlugin${n}Display0`t$display"
 }
 
+$script:ListFileKeys = 'ARR', 'CONFLICT', 'DEP', 'FP', 'PILOTING', 'SEL', 'SIL'
+$script:ScreenPanels = @{ METAR = 'm_METARList'; CONTROLLERS = 'm_ShowControllers'; AIRCRAFT = 'm_ShowAircraft' }
+
+function Write-EWListSettings {
+    <#
+      Writes "EW <Name> ..." copies of the profile's list, plug-in and screen settings files in which
+      only the lists named in Show are visible, and returns the profile lines that use them.
+      EuroScope's lists: "m_Visible" inside each list section (SIL, DEP, ...) of the Settingsfile<LIST> files.
+      Plug-in lists: "<plug-in>:ACList/<title>/m_Visible" in SettingsfilePLUGINS.
+      Screen panels (METAR, CONTROLLERS, AIRCRAFT): flags in SettingsfileSCREEN.
+    #>
+    param([Parameter(Mandatory)]$Settings, [Parameter(Mandatory)][string[]]$ProfileLines,
+          [Parameter(Mandatory)][string]$Name, [string[]]$Show = @())
+    $S = $Settings
+    $visible = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($l in $Show) { [void]$visible.Add($l.Trim()) }
+    $flag = { param([bool]$on) if ($on) { '1' } else { '0' } }
+
+    $sources = @{}
+    foreach ($line in $ProfileLines) {
+        if ($line -match "^Settings`tSettingsfile(\w+)`t(.+)$") { $sources[$Matches[1].ToUpperInvariant()] = $Matches[2] }
+    }
+    $copies = @{}   # source relative path -> EW copy relative path
+    $copy = {
+        param([string]$rel, [scriptblock]$transform)
+        if ($copies.ContainsKey($rel)) { return $copies[$rel] }
+        $src = Join-Path $S.DataFolder $rel.TrimStart('\')
+        $dir = Join-Path (Split-Path $src) $script:Prefix
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        $dst = Join-Path $dir "$script:Prefix $Name $(Split-Path $src -Leaf)"
+        [IO.File]::WriteAllLines($dst, [string[]](& $transform ([IO.File]::ReadAllLines($src, $script:Latin1))), $script:Latin1)
+        $copies[$rel] = $dst.Substring($S.DataFolder.Length)
+        $copies[$rel]
+    }
+
+    $listsTransform = {
+        param([string[]]$lines)
+        $section = $null
+        foreach ($l in $lines) {
+            if ($l -match '^[A-Z]+$' -and $l -ne 'END') { $section = $l }
+            elseif ($l -eq 'END') { $section = $null }
+            if ($section -and $l -match '^m_Visible:') { "m_Visible:$(& $flag $visible.Contains($section))" } else { $l }
+        }
+    }
+    $pluginTransform = {
+        param([string[]]$lines)
+        foreach ($l in $lines) {
+            if ($l -match '^(.+?:ACList/(.+?)/m_Visible:)\d+$') { "$($Matches[1])$(& $flag $visible.Contains($Matches[2]))" } else { $l }
+        }
+    }
+    $screenTransform = {
+        param([string[]]$lines)
+        foreach ($l in $lines) {
+            $panel = $script:ScreenPanels.Keys | Where-Object { $l -match "^$($script:ScreenPanels[$_]):\d+$" } | Select-Object -First 1
+            if ($panel) { "$($script:ScreenPanels[$panel]):$(& $flag $visible.Contains($panel))" } else { $l }
+        }
+    }
+
+    foreach ($key in $script:ListFileKeys) {
+        if ($sources.ContainsKey($key)) { "Settings`tSettingsfile$key`t$(& $copy $sources[$key] $listsTransform)" }
+    }
+    if ($sources.ContainsKey('PLUGINS')) { "Settings`tSettingsfilePLUGINS`t$(& $copy $sources['PLUGINS'] $pluginTransform)" }
+    if ($sources.ContainsKey('SCREEN')) { "Settings`tSettingsfileSCREEN`t$(& $copy $sources['SCREEN'] $screenTransform)" }
+}
+
 function Write-EWFiles {
     <# Writes "EW <ICAO>.prf" and "EW\EW <ICAO> GROUND.asr" for each planned airport. Adds ProfileFile to each plan item. #>
     param([Parameter(Mandatory)]$Settings, [Parameter(Mandatory)]$Plan)
@@ -621,6 +691,9 @@ function Write-EWFiles {
     $asrLines = [IO.File]::ReadAllLines($S.Asr, $script:Latin1)
     $profileLines = [IO.File]::ReadAllLines($S.Profile, $script:Latin1)
     $pluginLines = if ($S.UsePlugin) { @(Install-EWPlugin -Settings $S -AsrLines $asrLines -ProfileLines $profileLines) } else { @() }
+    $listLines = @(Write-EWListSettings -Settings $S -ProfileLines $profileLines -Name 'airport' -Show $S.AirportLists)
+    $replaced = @($listLines | ForEach-Object { ($_ -split "`t")[1] })
+    $profileLines = @($profileLines | Where-Object { -not ($_ -match "^Settings`t(\w+)`t" -and $replaced -contains $Matches[1]) }) + $listLines
     $inv = [Globalization.CultureInfo]::InvariantCulture
     foreach ($a in $Plan.Airports) {
         $p = $a.Place

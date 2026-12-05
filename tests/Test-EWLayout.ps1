@@ -64,6 +64,12 @@ if ((Test-Path -LiteralPath $defaults.Profile) -and (Test-Path -LiteralPath $def
         New-Item -ItemType Directory -Force (Split-Path (Join-Path $sandbox $asrRel)) | Out-Null
         Copy-Item -LiteralPath $defaults.Profile -Destination $sandbox
         Copy-Item -LiteralPath $defaults.Asr -Destination (Join-Path $sandbox $asrRel)
+        foreach ($line in [IO.File]::ReadAllLines($defaults.Profile, [Text.Encoding]::GetEncoding(28591))) {
+            if ($line -notmatch "^Settings`tSettingsfile\w*`t(.+)$") { continue }
+            $target = Join-Path $sandbox $Matches[1].TrimStart('\')
+            New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $defaults.DataFolder $Matches[1].TrimStart('\')) -Destination $target -Force
+        }
         $s = New-EWSettings -Profile (Join-Path $sandbox (Split-Path $defaults.Profile -Leaf)) -Asr (Join-Path $sandbox $asrRel) `
                             -MainAsr (Join-Path $sandbox $mainAsrRel) -SectorProfile $defaults.SectorProfile
 
@@ -74,6 +80,19 @@ if ((Test-Path -LiteralPath $defaults.Profile) -and (Test-Path -LiteralPath $def
         Write-EWFiles -Settings $s -Plan $plan
         $prf = [IO.File]::ReadAllLines((Join-Path $sandbox 'EW ENGM.prf'), [Text.Encoding]::GetEncoding(28591))
         Assert-That (@($prf -match "^RecentFiles`tRecent1`t.*EW ENGM GROUND\.asr$").Count -eq 1) 'profile opens the EW ASR'
+        $read = { param($rel) [IO.File]::ReadAllLines((Join-Path $sandbox $rel.TrimStart('\')), [Text.Encoding]::GetEncoding(28591)) }
+        $setting = { param($key) (@($prf -match "^Settings`t$key`t") -split "`t")[2] }
+        Assert-That (@($prf -match "^Settings`tSettingsfileDEP`t").Count -eq 1) 'one DEP settings line'
+        $lists = & $read (& $setting 'SettingsfileDEP')
+        Assert-That ((& $setting 'SettingsfileDEP') -match '\\EW\\EW airport ') 'lists file is the EW airport copy'
+        Assert-That (@($lists -match '^m_Visible:1$').Count -eq 0) 'airport windows: no EuroScope lists visible'
+        $plugins = & $read (& $setting 'SettingsfilePLUGINS')
+        Assert-That (@($plugins -match ':ACList/.+/m_Visible:1$').Count -eq 0) 'airport windows: no plug-in lists visible'
+        $screen = & $read (& $setting 'SettingsfileSCREEN')
+        Assert-That (@($screen -match '^m_METARList:1$').Count -eq 1 -and @($screen -match '^m_ShowControllers:0$').Count -eq 1) 'airport windows: METAR list only'
+        $userLists = [IO.File]::ReadAllLines((Join-Path $sandbox ((& $setting 'SettingsfileDEP') -replace '\\EW\\EW airport ', '\')).TrimStart('\'), [Text.Encoding]::GetEncoding(28591))
+        Assert-That ($null -ne $userLists) 'user lists file untouched'
+
         if ($s.UsePlugin) {
             Assert-That (@($prf -match "^Plugins`tPlugin\d+`t\\EW\\EWPlugin\.dll$").Count -eq 1) 'profile loads the plug-in'
             Assert-That (Test-Path (Join-Path $sandbox 'EW\EWPlugin.dll')) 'plug-in installed'
