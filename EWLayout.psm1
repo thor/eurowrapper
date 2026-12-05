@@ -365,13 +365,24 @@ public static class EwLayout {
         return found;
     }
 
-    // Moves the window so that its client area covers exactly (x, y, w, h).
-    public static void PlaceClient(IntPtr h, int x, int y, int w, int hgt) {
-        if (IsIconic(h)) ShowWindow(h, 9);                                  // SW_RESTORE
-        RECT wr, cr; GetWindowRect(h, out wr); GetClientRect(h, out cr);
+    public static bool ClientIs(IntPtr h, int x, int y, int w, int hgt) {
+        RECT cr; GetClientRect(h, out cr);
         var o = new POINT(); ClientToScreen(h, ref o);
-        int dl = o.X - wr.L, dt = o.Y - wr.T, dr = wr.R - (o.X + cr.R), db = wr.B - (o.Y + cr.B);
-        SetWindowPos(h, IntPtr.Zero, x - dl, y - dt, w + dl + dr, hgt + dt + db, 0x0004 | 0x0010); // NOZORDER | NOACTIVATE
+        return o.X == x && o.Y == y && cr.R == w && cr.B == hgt;
+    }
+
+    // Moves the window so that its client area covers exactly (x, y, w, h). The frame is
+    // measured again after each move: while EuroScope starts up its border can still change,
+    // and a move computed from the old border leaves the window offset.
+    public static bool PlaceClient(IntPtr h, int x, int y, int w, int hgt) {
+        if (IsIconic(h)) ShowWindow(h, 9);                                  // SW_RESTORE
+        for (int attempt = 0; attempt < 3 && !ClientIs(h, x, y, w, hgt); attempt++) {
+            RECT wr, cr; GetWindowRect(h, out wr); GetClientRect(h, out cr);
+            var o = new POINT(); ClientToScreen(h, ref o);
+            int dl = o.X - wr.L, dt = o.Y - wr.T, dr = wr.R - (o.X + cr.R), db = wr.B - (o.Y + cr.B);
+            SetWindowPos(h, IntPtr.Zero, x - dl, y - dt, w + dl + dr, hgt + dt + db, 0x0004 | 0x0010); // NOZORDER | NOACTIVATE
+        }
+        return ClientIs(h, x, y, w, hgt);
     }
 
     // Opens the profile's ASRFastKeys entry n (1-9): EuroScope's command line shows "F1" after
@@ -402,7 +413,7 @@ public static class EwLayout {
 }
 '@
 }
-if (-not [EwLayout].GetMethod('PackFill')) {
+if (-not [EwLayout].GetMethod('ClientIs')) {
     # Types can't be unloaded: a session that loaded an older EWLayout.psm1 keeps that class.
     throw 'An older EWLayout version is loaded in this PowerShell session. Start a new PowerShell window.'
 }
@@ -440,6 +451,9 @@ function New-EWSettings {
         # The EuroWrapper plug-in (plugin\build.ps1). When it exists, airport windows load it and
         # are framed with ".ew view" instead of reopening their ASR through the fast key.
         [string]$PluginPath = (Join-Path $PSScriptRoot 'plugin\bin\EWPlugin.dll'),
+        # With the plug-in: EuroScope's radar area already excludes the toolbar and chat lines,
+        # but the chat tab labels (one row per message handler) are drawn over its bottom.
+        [int]$ChatTabsHeight = 40,
         [switch]$NoPlugin
     )
     if (-not $MainProfile) { $MainProfile = $Profile }
@@ -452,6 +466,7 @@ function New-EWSettings {
         TopReserve = $TopReserve; StartupTimeoutSeconds = $StartupTimeoutSeconds
         DataFolder = Split-Path $Profile
         PluginPath = $PluginPath
+        ChatTabsHeight = $ChatTabsHeight
         UsePlugin = (-not $NoPlugin) -and (Test-Path -LiteralPath $PluginPath)
     }
 }
@@ -725,7 +740,7 @@ function Invoke-EWLayout {
             # The plug-in keeps this centre and scale whatever the window's size, so moving the
             # window later needs no further commands.
             $f = $a.Frame
-            $commands = @([string]::Format([Globalization.CultureInfo]::InvariantCulture, '.ew view {0:F6} {1:F6} {2:F6} {3} {4}', $f.Lat, $f.Lon, $plan.Scale, $f.TopPx, $f.BottomPx))
+            $commands = @([string]::Format([Globalization.CultureInfo]::InvariantCulture, '.ew view {0:F6} {1:F6} {2:F6} 0 {3}', $f.Lat, $f.Lon, $plan.Scale, $S.ChatTabsHeight))
             $reopen = $false
         } else {
             $commands = @(".dcenter $($a.Icao)") + @(if ($S.CenterCommand) { ".center $($a.Icao)" })
@@ -760,7 +775,8 @@ function Invoke-EWLayout {
             [void]$j.Process.WaitForInputIdle(30000)
             Start-Sleep -Seconds 1
         }
-        [EwLayout]::PlaceClient($h, $j.Place.X, $j.Place.Y, $j.Place.W, $j.Place.H)
+        [void][EwLayout]::PlaceClient($h, $j.Place.X, $j.Place.Y, $j.Place.W, $j.Place.H)
+        $j | Add-Member -Force Handle $h
         if ($j.ReopenAsr) {
             # Apply the (re)generated ASR's area now that the window has its final size.
             Start-Sleep -Milliseconds 500
@@ -769,6 +785,15 @@ function Invoke-EWLayout {
         }
         foreach ($c in $j.Commands) { [EwLayout]::SendCommand($h, $c); Start-Sleep -Milliseconds 400 }
         "Arranged $($j.Name)"
+    }
+    # Windows that finished starting up after they were placed can have shifted.
+    Start-Sleep -Seconds 1
+    foreach ($j in $jobs) {
+        $p = $j.Place
+        if ([EwLayout]::ClientIs($j.Handle, $p.X, $p.Y, $p.W, $p.H)) { continue }
+        $fixed = [EwLayout]::PlaceClient($j.Handle, $p.X, $p.Y, $p.W, $p.H)
+        "$(if ($fixed) { 'Corrected' } else { 'Could not place' }) $($j.Name)"
+        if ($fixed -and $j.ReopenAsr) { [EwLayout]::OpenFastKeyAsr($j.Handle, 1); Start-Sleep -Seconds 2 }
     }
     "Layout done: $(if ($Airports.Count) { $Airports -join ', ' } else { 'no airports' })$(if (-not $S.NoMain) { ' + main' })."
 }
