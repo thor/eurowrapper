@@ -126,13 +126,13 @@ $tips = New-Object Windows.Forms.ToolTip
 $bar = New-Object Windows.Forms.FlowLayoutPanel
 $bar.AutoSize = $true; $bar.AutoSizeMode = 'GrowAndShrink'; $bar.WrapContents = $false
 $bar.Margin = New-Pad 0 0 0 0; $bar.Padding = New-Pad 2 0 2 0
-$bar.MinimumSize = New-Object Drawing.Size 0, $script:barHeight
+# Every control is 22 px high with 3 px above and below, so the strip is 28 px.
 $form.Controls.Add($bar)
 
 $grip = New-Object Windows.Forms.Label
-$grip.Text = 'EW'; $grip.AutoSize = $true; $grip.Cursor = 'SizeAll'
+$grip.Text = 'EW'; $grip.AutoSize = $false; $grip.Size = New-Object Drawing.Size 28, 22; $grip.TextAlign = 'MiddleCenter'; $grip.Cursor = 'SizeAll'
 $grip.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold)
-$grip.ForeColor = $accent; $grip.Margin = New-Pad 4 6 6 0
+$grip.ForeColor = $accent; $grip.Margin = New-Pad 2 3 4 3
 $tips.SetToolTip($grip, 'EuroWrapper. Drag to move, right-click for the menu.')
 $bar.Controls.Add($grip)
 
@@ -144,7 +144,7 @@ $bar.Controls.Add($chips)
 $icaoBox = New-Object Windows.Forms.TextBox
 $icaoBox.Width = 52; $icaoBox.MaxLength = 4; $icaoBox.CharacterCasing = 'Upper'
 $icaoBox.BorderStyle = 'FixedSingle'; $icaoBox.BackColor = [Drawing.Color]::FromArgb(20, 22, 25); $icaoBox.ForeColor = $fg
-$icaoBox.Margin = New-Pad 6 3 0 0
+$icaoBox.AutoSize = $false; $icaoBox.Height = 22; $icaoBox.Margin = New-Pad 6 3 0 3
 $tips.SetToolTip($icaoBox, 'ICAO to add; press Enter')
 $bar.Controls.Add($icaoBox)
 
@@ -152,19 +152,19 @@ function New-FlatButton([string]$text, [int]$width) {
     $b = New-Object Windows.Forms.Button
     $b.Text = $text; $b.Width = $width; $b.Height = 22; $b.FlatStyle = 'Flat'
     $b.FlatAppearance.BorderColor = $chipBg; $b.BackColor = $chipBg; $b.ForeColor = $fg
-    $b.Margin = New-Pad 3 3 0 0; $b.Padding = New-Pad 0 0 0 0; $b.TabStop = $false
+    $b.Margin = New-Pad 3 3 0 3; $b.Padding = New-Pad 0 0 0 0; $b.TabStop = $false
     $b
 }
 $addBtn = New-FlatButton '+' 24
 $tips.SetToolTip($addBtn, 'Add airport')
 $bar.Controls.Add($addBtn)
 
-$applyBtn = New-FlatButton 'Apply' 64
+$applyBtn = New-FlatButton 'Apply' 76
 $bar.Controls.Add($applyBtn)
 
 $status = New-Object Windows.Forms.Label
 $status.AutoSize = $false; $status.AutoEllipsis = $true; $status.Width = 300; $status.Height = 22
-$status.TextAlign = 'MiddleLeft'; $status.ForeColor = $dim; $status.Margin = New-Pad 6 3 4 0
+$status.TextAlign = 'MiddleLeft'; $status.ForeColor = $dim; $status.Margin = New-Pad 6 3 4 3
 $bar.Controls.Add($status)
 
 function Set-Status([string]$text, [switch]$Problem) {
@@ -181,14 +181,19 @@ function Get-Pending {
     [pscustomobject]@{ Adds = $adds; Removes = $removes; Main = $main; Any = ($adds.Count -or $removes.Count -or $main) }
 }
 
+function Set-ChipLabelSize($label) {
+    $label.AutoSize = $false; $label.TextAlign = 'MiddleCenter'
+    $label.Size = New-Object Drawing.Size ([Windows.Forms.TextRenderer]::MeasureText($label.Text, $form.Font).Width), 22
+}
+
 function New-Chip([string]$icao, [string]$kind) {
     $p = New-Object Windows.Forms.FlowLayoutPanel
     $p.AutoSize = $true; $p.AutoSizeMode = 'GrowAndShrink'; $p.WrapContents = $false
-    $p.BackColor = $chipBg; $p.Margin = New-Pad 2 3 2 0; $p.Padding = New-Pad 0 0 0 0
+    $p.BackColor = $chipBg; $p.Margin = New-Pad 2 3 2 3; $p.Padding = New-Pad 0 0 0 0
     $l = New-Object Windows.Forms.Label
-    $l.Text = $icao; $l.AutoSize = $true; $l.Margin = New-Pad 5 3 0 3
+    $l.Text = $icao; $l.Margin = New-Pad 5 0 0 0
     $x = New-Object Windows.Forms.Label
-    $x.AutoSize = $true; $x.Margin = New-Pad 2 3 4 3; $x.Cursor = 'Hand'; $x.Tag = $icao; $x.ForeColor = $dim
+    $x.Margin = New-Pad 2 0 4 0; $x.Cursor = 'Hand'; $x.Tag = $icao; $x.ForeColor = $dim
     switch ($kind) {
         'running' { $l.ForeColor = $fg;    $x.Text = [string][char]0x00D7; $tips.SetToolTip($l, "$icao is running") }
         'new'     { $l.ForeColor = $amber; $x.Text = [string][char]0x00D7; $tips.SetToolTip($l, "$icao starts on Apply") }
@@ -197,6 +202,7 @@ function New-Chip([string]$icao, [string]$kind) {
             $x.Text = '+'; $tips.SetToolTip($l, "$icao closes on Apply")
         }
     }
+    Set-ChipLabelSize $l; Set-ChipLabelSize $x
     if ($kind -eq 'closing') {
         $tips.SetToolTip($x, "Keep $icao")
         $x.Add_Click({ param($s, $e) Add-Airport $s.Tag })
@@ -340,6 +346,7 @@ $timer.Add_Tick({
 # Start
 Update-View
 $form.PerformLayout()
+$script:barHeight = $form.Height   # the strip kept free above the main window
 if ($script:docked) { Move-ToDock } else {
     $pt = New-Object Drawing.Point ([int]$state.ToolbarX), ([int]$state.ToolbarY)
     if (-not ([Windows.Forms.Screen]::AllScreens | Where-Object { $_.WorkingArea.Contains($pt) })) { $script:docked = $true; Move-ToDock } else { $form.Location = $pt }
