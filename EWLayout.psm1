@@ -1,0 +1,620 @@
+<#
+  EuroWrapper (EW) layout engine, shared by Start-EuroScopeLayout.ps1 and EW-Toolbar.ps1.
+  Runs in Windows PowerShell 5.1 and pwsh 7.
+
+  Layout design (see Start-EuroScopeLayout.ps1 for the full description):
+    * Airports are measured from the sector file of the sector profile (hard-surface [REGIONS],
+      then other regions, then runway ends).
+    * All airport windows share one scale (px per metre): the largest at which they can be
+      shelf-packed into the columns left and right of the main window on the widest monitor.
+    * Each airport gets "EW <ICAO>.prf" (a copy of the GND profile whose RecentFiles/Recent1
+      and ASRFastKeys/1 point at its own ASR) and "EW\EW <ICAO> GROUND.asr" (the ground ASR
+      with a WINDOWAREA framing the airport at that scale).
+    * After a window has its final size, the ASR is reopened through the fast key (F1, then
+      "1") so EuroScope applies the area at that size, and ".dcenter <ICAO>" is sent.
+
+  Invoke-EWLayout synchronises: it keeps running EW windows, closes those of airports no
+  longer wanted, starts missing ones, and moves and re-frames every window, because the
+  common scale changes with the set of airports.
+
+  EW instances are found by command line: EuroScope.exe "<profile folder>\EW <ICAO>.prf".
+  The main window is started with the unchanged main profile, so it is recognised by the
+  process id and start time recorded in "EW state.json". Other EuroScope processes are
+  never touched.
+
+  Nothing needs administrator rights: EuroScope is started with the RunAsInvoker
+  compatibility layer (see Start-EWEuroScope).
+#>
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Off
+
+Add-Type -AssemblyName System.Windows.Forms
+if (-not ('EwLayout' -as [type])) {
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+
+// An airport: reference point and extents (metres, margin included) towards each side.
+public class EwAirport {
+    public string Icao, Source;
+    public double Lat, Lon, N, S, E, W;
+}
+
+// What a window must show: centre point, size in metres, and pixels kept clear above
+// (under the toolbar) and below the frame.
+public class EwFrame {
+    public string Icao;
+    public double Lat, Lon, WidthM, HeightM;
+    public int TopPx, BottomPx;
+}
+
+public class EwPlacement { public string Icao; public int X, Y, W, H; }
+
+public static class EwLayout {
+    public const double MetresPerDegLat = 110574.0;
+    public static double MetresPerDegLon(double lat) { return 111320.0 * Math.Cos(lat * Math.PI / 180); }
+
+    static readonly Regex Coord = new Regex(@"([NS])(\d+)\.(\d+)\.(\d+)\.(\d+)\s+([EW])(\d+)\.(\d+)\.(\d+)\.(\d+)");
+
+    static double Dms(Match m, int i) {
+        double v = int.Parse(m.Groups[i + 1].Value) + int.Parse(m.Groups[i + 2].Value) / 60.0
+                 + double.Parse(m.Groups[i + 3].Value + "." + m.Groups[i + 4].Value, CultureInfo.InvariantCulture) / 3600.0;
+        string h = m.Groups[i].Value;
+        return (h == "S" || h == "W") ? -v : v;
+    }
+
+    // The identifiers of the sector file's [AIRPORT] section.
+    public static string[] SectorAirports(string sctPath) {
+        var result = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        string section = "";
+        foreach (string line in File.ReadLines(sctPath, Encoding.GetEncoding(28591))) {
+            if (line.StartsWith("[")) { section = line.Trim(); continue; }
+            if (section != "[AIRPORT]" || line.Length == 0 || line[0] == ';') continue;
+            string[] t = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+            if (t.Length > 0 && Coord.IsMatch(line)) result.Add(t[0].ToUpperInvariant());
+        }
+        return new List<string>(result).ToArray();
+    }
+
+    public static List<EwAirport> Measure(string sctPath, string[] icaos, double margin) {
+        var want = new HashSet<string>(icaos, StringComparer.OrdinalIgnoreCase);
+        var refs = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+        var hard = new Dictionary<string, List<double[]>>(StringComparer.OrdinalIgnoreCase);
+        var all  = new Dictionary<string, List<double[]>>(StringComparer.OrdinalIgnoreCase);
+        var rwy  = new Dictionary<string, List<double[]>>(StringComparer.OrdinalIgnoreCase);
+        foreach (string i in icaos) { hard[i] = new List<double[]>(); all[i] = new List<double[]>(); rwy[i] = new List<double[]>(); }
+
+        string section = "", region = null, color = "";
+        foreach (string line in File.ReadLines(sctPath, Encoding.GetEncoding(28591))) {
+            if (line.StartsWith("[")) { section = line.Trim(); continue; }
+            if (line.Length == 0 || line[0] == ';') continue;
+            if (section == "[AIRPORT]") {
+                string[] t = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                Match m = Coord.Match(line);
+                if (t.Length > 0 && want.Contains(t[0]) && m.Success) refs[t[0]] = new[] { Dms(m, 1), Dms(m, 6) };
+            } else if (section == "[REGIONS]") {
+                if (line.StartsWith("REGIONNAME")) {
+                    string[] t = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                    region = (t.Length > 1 && want.Contains(t[1])) ? t[1] : null;
+                    continue;
+                }
+                if (region == null) continue;
+                Match m = Coord.Match(line);
+                if (!m.Success) continue;
+                string first = line.TrimStart().Split((char[])null, 2)[0];
+                if (first.Length > 0 && first[0] != 'N' && first[0] != 'S') color = first;
+                var p = new[] { Dms(m, 1), Dms(m, 6) };
+                all[region].Add(p);
+                if (color.IndexOf("HardSurface", StringComparison.OrdinalIgnoreCase) >= 0) hard[region].Add(p);
+            } else if (section == "[RUNWAY]") {
+                string[] t = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                if (t.Length < 9 || !want.Contains(t[t.Length - 1])) continue;
+                foreach (Match m in Coord.Matches(line)) rwy[t[t.Length - 1]].Add(new[] { Dms(m, 1), Dms(m, 6) });
+            }
+        }
+
+        var result = new List<EwAirport>();
+        foreach (string icao in icaos) {
+            var a = new EwAirport { Icao = icao.ToUpperInvariant() };
+            List<double[]> pts = hard[icao].Count > 0 ? hard[icao] : all[icao].Count > 0 ? all[icao] : rwy[icao];
+            a.Source = hard[icao].Count > 0 ? "hard surfaces" : all[icao].Count > 0 ? "regions" : rwy[icao].Count > 0 ? "runways" : "airport position only";
+            double[] r;
+            if (!refs.TryGetValue(icao, out r)) {
+                if (pts.Count == 0) throw new Exception("Airport " + icao + " not found in the sector file.");
+                r = pts[0];
+            }
+            a.Lat = r[0]; a.Lon = r[1];
+            double kx = MetresPerDegLon(a.Lat);
+            if (pts.Count == 0) { a.N = a.S = a.E = a.W = 1000; }
+            foreach (var p in pts) {
+                double dy = (p[0] - a.Lat) * MetresPerDegLat, dx = (p[1] - a.Lon) * kx;
+                a.N = Math.Max(a.N, dy); a.S = Math.Max(a.S, -dy); a.E = Math.Max(a.E, dx); a.W = Math.Max(a.W, -dx);
+            }
+            a.N += margin; a.S += margin; a.E += margin; a.W += margin;
+            result.Add(a);
+        }
+        return result;
+    }
+
+    public static EwFrame Frame(EwAirport a, bool onReference, int topPx, int bottomPx) {
+        var f = new EwFrame { Icao = a.Icao, TopPx = topPx, BottomPx = bottomPx };
+        if (onReference) {
+            // Symmetric around the reference point, with equal reserved rows above and below,
+            // so the point is in the middle of the radar view where .center puts it.
+            f.Lat = a.Lat; f.Lon = a.Lon;
+            f.WidthM = 2 * Math.Max(a.E, a.W); f.HeightM = 2 * Math.Max(a.N, a.S);
+            f.TopPx = f.BottomPx = Math.Max(topPx, bottomPx);
+        } else {
+            f.Lat = a.Lat + (a.N - a.S) / 2 / MetresPerDegLat;
+            f.Lon = a.Lon + (a.E - a.W) / 2 / MetresPerDegLon(a.Lat);
+            f.WidthM = a.E + a.W; f.HeightM = a.N + a.S;
+        }
+        return f;
+    }
+
+    // Client size (visible content) of a window at scale s (px per metre).
+    public static int[] ClientSize(EwFrame f, double s, int bar, int minW, int minH) {
+        int w = Math.Max(minW, (int)Math.Ceiling(f.WidthM * s));
+        int h = Math.Max(minH, (int)Math.Ceiling(f.HeightM * s) + f.TopPx + f.BottomPx + bar);
+        return new[] { w, h };
+    }
+
+    // WINDOWAREA (min lat, min lon, max lat, max lon) covering a radar view of radarW x radarH
+    // px at scale s, with the frame centred between the reserved rows. Extra space from the
+    // minimum window size is shared equally on both sides.
+    public static double[] Area(EwFrame f, double s, int radarW, int radarH) {
+        double halfLon = radarW / 2.0 / s / MetresPerDegLon(f.Lat);
+        double extraPx = Math.Max(0, (radarH - f.HeightM * s - f.TopPx - f.BottomPx) / 2.0);
+        double bottom = f.Lat - (f.HeightM / 2 + (f.BottomPx + extraPx) / s) / MetresPerDegLat;
+        double top = bottom + radarH / s / MetresPerDegLat;
+        return new[] { bottom, f.Lon - halfLon, top, f.Lon + halfLon };
+    }
+
+    // Shelf-packs the windows into the two side columns. Returns null if they don't fit.
+    static List<EwPlacement> TryPack(List<EwFrame> frames, double s, int bar, int minW, int minH,
+                                     int[] left, int[] right, int gap) {
+        var items = new List<KeyValuePair<EwFrame, int[]>>();
+        foreach (var f in frames) items.Add(new KeyValuePair<EwFrame, int[]>(f, ClientSize(f, s, bar, minW, minH)));
+        items.Sort((p, q) => q.Value[1].CompareTo(p.Value[1]));
+
+        int[][] regions = { left, right };                                          // x, y, w, h
+        var shelves = new List<int[]>[] { new List<int[]>(), new List<int[]>() };  // y, height, used width
+        var used = new long[2];
+        var placed = new List<KeyValuePair<int, EwPlacement>>();
+        foreach (var it in items) {
+            int w = it.Value[0], h = it.Value[1];
+            int best = -1; int[] bestShelf = null;
+            foreach (int r in (used[0] <= used[1] ? new[] { 0, 1 } : new[] { 1, 0 })) {
+                foreach (var sh in shelves[r])
+                    if (h <= sh[1] && sh[2] + gap + w <= regions[r][2]) { best = r; bestShelf = sh; break; }
+                if (best >= 0) break;
+                int y = 0; foreach (var sh in shelves[r]) y += sh[1] + gap;
+                if (w <= regions[r][2] && y + h <= regions[r][3]) {
+                    bestShelf = new[] { y, h, -gap }; shelves[r].Add(bestShelf); best = r; break;
+                }
+            }
+            if (best < 0) return null;
+            int x = bestShelf[2] + gap;
+            bestShelf[2] = x + w;
+            used[best] += (long)w * h;
+            placed.Add(new KeyValuePair<int, EwPlacement>(best, new EwPlacement { Icao = it.Key.Icao, X = x, Y = bestShelf[0], W = w, H = h }));
+        }
+        // Columns hug the main window (left column right-aligned) and are centred vertically.
+        var result = new List<EwPlacement>();
+        for (int r = 0; r < 2; r++) {
+            int total = -gap; foreach (var sh in shelves[r]) total += sh[1] + gap;
+            int yOff = regions[r][1] + Math.Max(0, (regions[r][3] - total) / 2);
+            foreach (var kv in placed) {
+                if (kv.Key != r) continue;
+                var p = kv.Value;
+                p.X = r == 0 ? regions[r][0] + regions[r][2] - p.X - p.W : regions[r][0] + p.X;
+                p.Y += yOff;
+                result.Add(p);
+            }
+        }
+        return result;
+    }
+
+    public static List<EwPlacement> Pack(List<EwFrame> frames, int bar, int minW, int minH,
+                                         int[] left, int[] right, int gap, out double scale) {
+        double lo = 1e-4, hi = 5;
+        if (TryPack(frames, lo, bar, minW, minH, left, right, gap) == null)
+            throw new Exception("The airport windows don't fit beside the main window even at minimum size; reduce MainWidthFraction, MinWidth or MinHeight.");
+        for (int i = 0; i < 50; i++) {
+            double mid = Math.Sqrt(lo * hi);
+            if (TryPack(frames, mid, bar, minW, minH, left, right, gap) != null) lo = mid; else hi = mid;
+        }
+        scale = lo;
+        return TryPack(frames, lo, bar, minW, minH, left, right, gap);
+    }
+
+    // ---- Win32 ----
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")] static extern IntPtr SendMessagePtr(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
+
+    public const int CommandEditId = 1003;
+
+    // The EuroScope main dialog of a process, once its command line exists.
+    public static IntPtr FindMainWindow(int pid) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, l) => {
+            uint p; GetWindowThreadProcessId(h, out p);
+            if (p != pid || !IsWindowVisible(h)) return true;
+            var cls = new StringBuilder(64); GetClassName(h, cls, 64);
+            var txt = new StringBuilder(256); GetWindowText(h, txt, 256);
+            if (cls.ToString() == "#32770" && txt.ToString().StartsWith("EuroScope v") && GetDlgItem(h, CommandEditId) != IntPtr.Zero) {
+                found = h; return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    // Moves the window so that its client area covers exactly (x, y, w, h).
+    public static void PlaceClient(IntPtr h, int x, int y, int w, int hgt) {
+        if (IsIconic(h)) ShowWindow(h, 9);                                  // SW_RESTORE
+        RECT wr, cr; GetWindowRect(h, out wr); GetClientRect(h, out cr);
+        var o = new POINT(); ClientToScreen(h, ref o);
+        int dl = o.X - wr.L, dt = o.Y - wr.T, dr = wr.R - (o.X + cr.R), db = wr.B - (o.Y + cr.B);
+        SetWindowPos(h, IntPtr.Zero, x - dl, y - dt, w + dl + dr, hgt + dt + db, 0x0004 | 0x0010); // NOZORDER | NOACTIVATE
+    }
+
+    // Opens the profile's ASRFastKeys entry n (1-9): EuroScope's command line shows "F1" after
+    // F1 is pressed, and a digit typed after that opens the matching fast-key ASR.
+    public static void OpenFastKeyAsr(IntPtr h, int n) {
+        IntPtr edit = GetDlgItem(h, CommandEditId);
+        SendMessage(edit, 0x000C, IntPtr.Zero, "F1");                      // WM_SETTEXT
+        PostMessage(edit, 0x0102, (IntPtr)('0' + n), (IntPtr)1);           // WM_CHAR
+    }
+
+    // Types a command into EuroScope's command line and presses Enter (posted, so EuroScope's
+    // message loop and PreTranslateMessage see it as a real key press).
+    public static void SendCommand(IntPtr h, string cmd) {
+        IntPtr edit = GetDlgItem(h, CommandEditId);
+        SendMessage(edit, 0x000C, IntPtr.Zero, cmd);                       // WM_SETTEXT
+        PostMessage(edit, 0x0100, (IntPtr)0x0D, (IntPtr)0x001C0001);       // WM_KEYDOWN VK_RETURN
+        PostMessage(edit, 0x0101, (IntPtr)0x0D, unchecked((IntPtr)(int)0xC01C0001)); // WM_KEYUP
+    }
+
+    // Asks a window to close (WM_CLOSE).
+    public static void Close(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
+
+    // Starts dragging a borderless window as if by its title bar; returns when the drag ends.
+    public static void BeginDrag(IntPtr h) {
+        ReleaseCapture();
+        SendMessagePtr(h, 0x00A1, (IntPtr)2, IntPtr.Zero);                 // WM_NCLBUTTONDOWN HTCAPTION
+    }
+}
+'@
+}
+
+$script:Latin1 = [Text.Encoding]::GetEncoding(28591)   # byte-for-byte round trip of EuroScope's ANSI files
+$script:Prefix = 'EW'                                   # EuroWrapper: prefix of every generated file
+
+function New-EWSettings {
+    <# Layout settings; every Invoke-/Get-EW* function takes the returned object. #>
+    [CmdletBinding()]
+    param(
+        [string]$Profile = "$env:APPDATA\EuroScope\Thor ENOR GND.prf",
+        # Profile whose sector file is used to measure the airports.
+        [string]$SectorProfile = "$env:APPDATA\EuroScope\Norway NC.prf",
+        [string]$Asr = "$env:APPDATA\EuroScope\ENOR\ASR\Norway GROUND.asr",
+        # Profile for the main (middle) window, started unchanged.
+        [string]$MainProfile,
+        [switch]$NoMain,
+        [switch]$CenterCommand,
+        [string]$EuroScope = 'C:\Program Files (x86)\EuroScope\EuroScope.exe',
+        [ValidateRange(0.1, 0.9)] [double]$MainWidthFraction = 0.4,
+        [double]$MarginMeters = 100,
+        [int]$Gap = 0,
+        [int]$MinWidth = 300,
+        [int]$MinHeight = 200,
+        [int]$ToolbarHeight = 24,      # EuroScope toolbar row; drawn over the top of the radar view
+        [int]$MessageAreaHeight = 95,  # message panel (and plugin lines) drawn over the bottom of the radar view
+        [int]$CommandBarHeight = 21,   # command line strip below the radar view
+        [int]$TopReserve = 0,          # px kept free above the main window (room for the EW toolbar)
+        [int]$StartupTimeoutSeconds = 120
+    )
+    if (-not $MainProfile) { $MainProfile = $Profile }
+    [pscustomobject]@{
+        Profile = $Profile; SectorProfile = $SectorProfile; Asr = $Asr; MainProfile = $MainProfile
+        NoMain = $NoMain.IsPresent; CenterCommand = $CenterCommand.IsPresent; EuroScope = $EuroScope
+        MainWidthFraction = $MainWidthFraction; MarginMeters = $MarginMeters; Gap = $Gap
+        MinWidth = $MinWidth; MinHeight = $MinHeight; ToolbarHeight = $ToolbarHeight
+        MessageAreaHeight = $MessageAreaHeight; CommandBarHeight = $CommandBarHeight
+        TopReserve = $TopReserve; StartupTimeoutSeconds = $StartupTimeoutSeconds
+        DataFolder = Split-Path $Profile
+    }
+}
+
+function ConvertTo-EWIcaoList {
+    <# Normalises "ENGM, enbr;ENZV" or arrays to unique upper-case identifiers. #>
+    param([string[]]$Airports)
+    @($Airports -split '[,;\s]+' | Where-Object { $_ } | ForEach-Object { $_.ToUpperInvariant() } | Select-Object -Unique)
+}
+
+# ---- Persistence: EW airports.txt (wanted airports) and EW state.json (main pid, toolbar) ----
+
+function Get-EWAirportList {
+    <# The saved airport list, or $null if none was saved yet. #>
+    param([Parameter(Mandatory)]$Settings)
+    $f = Join-Path $Settings.DataFolder "$script:Prefix airports.txt"
+    if (Test-Path -LiteralPath $f) { ConvertTo-EWIcaoList ([IO.File]::ReadAllLines($f, $script:Latin1)) }
+}
+
+function Set-EWAirportList {
+    param([Parameter(Mandatory)]$Settings, [string[]]$Airports = @())
+    $f = Join-Path $Settings.DataFolder "$script:Prefix airports.txt"
+    [IO.File]::WriteAllLines($f, [string[]]@(ConvertTo-EWIcaoList $Airports), $script:Latin1)
+}
+
+function Get-EWState {
+    param([Parameter(Mandatory)]$Settings)
+    $f = Join-Path $Settings.DataFolder "$script:Prefix state.json"
+    if (Test-Path -LiteralPath $f) {
+        try { return ([IO.File]::ReadAllText($f) | ConvertFrom-Json) } catch { }
+    }
+    [pscustomobject]@{}
+}
+
+function Set-EWState {
+    <# Merges Values into EW state.json. #>
+    param([Parameter(Mandatory)]$Settings, [Parameter(Mandatory)][hashtable]$Values)
+    $h = [ordered]@{}
+    foreach ($p in (Get-EWState $Settings).PSObject.Properties) { $h[$p.Name] = $p.Value }
+    foreach ($k in $Values.Keys) { $h[$k] = $Values[$k] }
+    $f = Join-Path $Settings.DataFolder "$script:Prefix state.json"
+    [IO.File]::WriteAllText($f, ([pscustomobject]$h | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+}
+
+# ---- Planning ----
+
+function Get-EWSectorPath {
+    param([Parameter(Mandatory)]$Settings)
+    $line = [IO.File]::ReadAllLines($Settings.SectorProfile, $script:Latin1) |
+            Where-Object { $_ -match "^Settings`tsector`t" } | Select-Object -First 1
+    if (-not $line) { throw "No 'Settings sector' line in $($Settings.SectorProfile)." }
+    Join-Path (Split-Path $Settings.SectorProfile) ($line -replace "^Settings`tsector`t", '').TrimStart('\')
+}
+
+function Get-EWSectorAirports {
+    <# The airport identifiers known to the sector file, for validating input. #>
+    param([Parameter(Mandatory)]$Settings)
+    [EwLayout]::SectorAirports((Get-EWSectorPath $Settings))
+}
+
+function Get-EWScreenLayout {
+    <# The screen regions: main window, the strip above it, and the two side columns (x, y, w, h). #>
+    param([Parameter(Mandatory)]$Settings)
+    $S = $Settings
+    $screen = [System.Windows.Forms.Screen]::AllScreens | Sort-Object { $_.Bounds.Width / $_.Bounds.Height } -Descending | Select-Object -First 1
+    $wa = $screen.WorkingArea
+    $mainW = [int]($wa.Width * $S.MainWidthFraction)
+    $mainX = $wa.X + [int](($wa.Width - $mainW) / 2)
+    [pscustomobject]@{
+        WorkArea = $wa
+        Main     = [pscustomobject]@{ X = $mainX; Y = $wa.Y + $S.TopReserve; W = $mainW; H = $wa.Height - $S.TopReserve }
+        Strip    = [pscustomobject]@{ X = $mainX; Y = $wa.Y; W = $mainW; H = $S.TopReserve }
+        Left     = [int[]]($wa.X, $wa.Y, ($mainX - $wa.X - $S.Gap), $wa.Height)
+        Right    = [int[]](($mainX + $mainW + $S.Gap), $wa.Y, ($wa.X + $wa.Width - $mainX - $mainW - $S.Gap), $wa.Height)
+    }
+}
+
+function Get-EWPlan {
+    <# Measures the airports and packs their windows. Changes nothing. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Settings, [string[]]$Airports = @())
+    $S = $Settings
+    $Airports = ConvertTo-EWIcaoList $Airports
+    $sector = Get-EWSectorPath $S
+    $screen = Get-EWScreenLayout $S
+    $frames = New-Object 'Collections.Generic.List[EwFrame]'
+    $apts = @()
+    if ($Airports.Count) {
+        $apts = @([EwLayout]::Measure($sector, [string[]]$Airports, $S.MarginMeters))
+        foreach ($a in $apts) { $frames.Add([EwLayout]::Frame($a, $S.CenterCommand, $S.ToolbarHeight, $S.MessageAreaHeight)) }
+    }
+    $scale = 0.0
+    $places = [EwLayout]::Pack($frames, $S.CommandBarHeight, $S.MinWidth, $S.MinHeight, $screen.Left, $screen.Right, $S.Gap, [ref]$scale)
+    $items = foreach ($f in $frames) {
+        [pscustomobject]@{
+            Icao   = $f.Icao
+            Source = ($apts | Where-Object Icao -eq $f.Icao).Source
+            Frame  = $f
+            Place  = $places | Where-Object Icao -eq $f.Icao
+        }
+    }
+    [pscustomobject]@{ Sector = $sector; Scale = $scale; Screen = $screen; Main = $screen.Main; Airports = @($items) }
+}
+
+function Write-EWFiles {
+    <# Writes "EW <ICAO>.prf" and "EW\EW <ICAO> GROUND.asr" for each planned airport. Adds ProfileFile to each plan item. #>
+    param([Parameter(Mandatory)]$Settings, [Parameter(Mandatory)]$Plan)
+    $S = $Settings
+    if (-not $Plan.Airports.Count) { return }
+    $asrDir = Join-Path (Split-Path $S.Asr) $script:Prefix
+    New-Item -ItemType Directory -Force $asrDir | Out-Null
+    $asrLines = [IO.File]::ReadAllLines($S.Asr, $script:Latin1)
+    $profileLines = [IO.File]::ReadAllLines($S.Profile, $script:Latin1)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    foreach ($a in $Plan.Airports) {
+        $p = $a.Place
+        $area = 'WINDOWAREA:' + (([EwLayout]::Area($a.Frame, $Plan.Scale, $p.W, $p.H - $S.CommandBarHeight) |
+                ForEach-Object { $_.ToString('F6', $inv) }) -join ':')
+        $asrFile = Join-Path $asrDir "$script:Prefix $($a.Icao) GROUND.asr"
+        [IO.File]::WriteAllLines($asrFile, [string[]]($asrLines -replace '^WINDOWAREA:.*', $area), $script:Latin1)
+
+        # Profile paths are relative to the profile's folder, written with a leading backslash.
+        $rel = $asrFile.Substring($S.DataFolder.Length)
+        $prf = Join-Path $S.DataFolder "$script:Prefix $($a.Icao).prf"
+        $lines = @($profileLines | Where-Object { $_ -notmatch "^(RecentFiles`tRecent1|ASRFastKeys`t1)`t" }) +
+                 "RecentFiles`tRecent1`t$rel" + "ASRFastKeys`t1`t$rel"
+        [IO.File]::WriteAllLines($prf, [string[]]$lines, $script:Latin1)
+        $a | Add-Member -Force ProfileFile $prf
+    }
+}
+
+# ---- Running instances ----
+
+function Get-EWInstance {
+    <# Running EuroScope processes started by EW: Name is the ICAO, or 'main' for the tracked main window. #>
+    param([Parameter(Mandatory)]$Settings)
+    $S = $Settings
+    $state = Get-EWState $S
+    $pattern = '"' + [regex]::Escape($S.DataFolder) + '\\' + $script:Prefix + ' ([A-Za-z0-9]+)\.prf"'
+    $exe = [IO.Path]::GetFileName($S.EuroScope)
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name = '$exe'")) {
+        $cl = [string]$p.CommandLine
+        if ($cl -match $pattern) {
+            [pscustomobject]@{ Name = $Matches[1].ToUpperInvariant(); ProcessId = [int]$p.ProcessId; IsMain = $false }
+        } elseif ($state.MainPid -and [int]$p.ProcessId -eq [int]$state.MainPid -and
+                  $cl.IndexOf('"' + $S.MainProfile + '"', [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+                  [Math]::Abs($p.CreationDate.ToUniversalTime().Ticks - [long]$state.MainStartUtcTicks) -lt 2e7) {
+            [pscustomobject]@{ Name = 'main'; ProcessId = [int]$p.ProcessId; IsMain = $true }
+        }
+    }
+}
+
+function Start-EWEuroScope {
+    <#
+      Starts EuroScope with a profile, without administrator rights. EuroScope's manifest asks
+      for elevation; the RunAsInvoker compatibility layer runs it at the caller's level instead,
+      which also lets this (un-elevated) process move it and post keys to it. EuroScope then
+      logs a harmless error that it can't write ipaddr.txt in its program folder.
+    #>
+    param([Parameter(Mandatory)]$Settings, [Parameter(Mandatory)][string]$Profile)
+    $old = $env:__COMPAT_LAYER
+    $env:__COMPAT_LAYER = 'RunAsInvoker'
+    try {
+        Start-Process -FilePath $Settings.EuroScope -ArgumentList "`"$Profile`"" -WorkingDirectory (Split-Path $Settings.EuroScope) -PassThru
+    } finally {
+        $env:__COMPAT_LAYER = $old
+    }
+}
+
+function Stop-EWInstance {
+    <# Asks the windows to close; kills processes that are still running after the timeout. #>
+    param([int[]]$ProcessId, [int]$TimeoutSeconds = 5)
+    $procs = @(foreach ($id in $ProcessId) { Get-Process -Id $id -ErrorAction SilentlyContinue })
+    foreach ($p in $procs) {
+        $h = [EwLayout]::FindMainWindow($p.Id)
+        if ($h -ne [IntPtr]::Zero) { [EwLayout]::Close($h) }
+    }
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    foreach ($p in $procs) {
+        $ms = [Math]::Max(0, [int]($deadline - (Get-Date)).TotalMilliseconds)
+        if (-not $p.WaitForExit($ms)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Stop-EWLayout {
+    <# Closes every EW airport window and the tracked main window. #>
+    param([Parameter(Mandatory)]$Settings)
+    $running = @(Get-EWInstance $Settings)
+    if (-not $running.Count) { 'No EW windows are running.'; return }
+    "Closing $(($running.Name) -join ', ') ..."
+    Stop-EWInstance -ProcessId $running.ProcessId
+    'Closed all EW windows.'
+}
+
+function Invoke-EWLayout {
+    <#
+      Brings the running EW windows in line with Airports: closes windows of airports that are
+      no longer wanted (and duplicates), starts missing ones, and moves and re-frames them all.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Settings, [string[]]$Airports = @())
+    $S = $Settings
+    $Airports = ConvertTo-EWIcaoList $Airports
+    "Measuring $(if ($Airports.Count) { $Airports -join ', ' } else { 'no airports' }) ..."
+    $plan = Get-EWPlan -Settings $S -Airports $Airports
+    if ($plan.Airports.Count) { "Common scale: {0:N3} px/m ({1:N1} m per px)" -f $plan.Scale, (1 / $plan.Scale) }
+    Write-EWFiles -Settings $S -Plan $plan
+
+    $running = @(Get-EWInstance $S)
+    $existing = @{}
+    $toClose = @()
+    foreach ($r in $running) {
+        if ($r.IsMain) { if ($S.NoMain) { $toClose += $r } else { $existing['main'] = $r }; continue }
+        if (-not ($Airports -contains $r.Name) -or $existing.ContainsKey($r.Name)) { $toClose += $r } else { $existing[$r.Name] = $r }
+    }
+    if ($toClose.Count) {
+        "Closing $(($toClose.Name) -join ', ') ..."
+        Stop-EWInstance -ProcessId $toClose.ProcessId
+    }
+
+    $jobs = @()
+    if (-not $S.NoMain) {
+        $jobs += [pscustomobject]@{ Name = 'main'; Profile = $S.MainProfile; Place = $plan.Main; ReopenAsr = $false; Commands = @() }
+    }
+    foreach ($a in $plan.Airports) {
+        $p = $a.Place
+        "  {0}: {1,4} x {2,4} px at ({3},{4})  frame {5:N0} x {6:N0} m from {7}" -f $a.Icao, $p.W, $p.H, $p.X, $p.Y, $a.Frame.WidthM, $a.Frame.HeightM, $a.Source
+        $commands = @(".dcenter $($a.Icao)") + @(if ($S.CenterCommand) { ".center $($a.Icao)" })
+        $jobs += [pscustomobject]@{ Name = $a.Icao; Profile = $a.ProfileFile; Place = $p; ReopenAsr = $true; Commands = $commands }
+    }
+
+    # Start what is missing, then arrange each window as soon as it is ready.
+    foreach ($j in $jobs) {
+        if ($existing.ContainsKey($j.Name)) {
+            $j | Add-Member Process (Get-Process -Id $existing[$j.Name].ProcessId)
+            $j | Add-Member Started $false
+            continue
+        }
+        "Starting $($j.Name) ..."
+        $proc = Start-EWEuroScope -Settings $S -Profile $j.Profile
+        $j | Add-Member Process $proc
+        $j | Add-Member Started $true
+        if ($j.Name -eq 'main') { Set-EWState $S @{ MainPid = $proc.Id; MainStartUtcTicks = $proc.StartTime.ToUniversalTime().Ticks } }
+    }
+    $deadline = (Get-Date).AddSeconds($S.StartupTimeoutSeconds)
+    foreach ($j in $jobs) {
+        $h = [EwLayout]::FindMainWindow($j.Process.Id)
+        while ($h -eq [IntPtr]::Zero) {
+            if ($j.Process.HasExited) { throw "EuroScope for $($j.Name) exited during startup." }
+            if ((Get-Date) -gt $deadline) { throw "Timed out waiting for the EuroScope window for $($j.Name)." }
+            Start-Sleep -Milliseconds 500
+            $h = [EwLayout]::FindMainWindow($j.Process.Id)
+        }
+        if ($j.Started) {
+            [void]$j.Process.WaitForInputIdle(30000)
+            Start-Sleep -Seconds 1
+        }
+        [EwLayout]::PlaceClient($h, $j.Place.X, $j.Place.Y, $j.Place.W, $j.Place.H)
+        if ($j.ReopenAsr) {
+            # Apply the (re)generated ASR's area now that the window has its final size.
+            Start-Sleep -Milliseconds 500
+            [EwLayout]::OpenFastKeyAsr($h, 1)
+            Start-Sleep -Seconds 2
+        }
+        foreach ($c in $j.Commands) { [EwLayout]::SendCommand($h, $c); Start-Sleep -Milliseconds 400 }
+        "Arranged $($j.Name)"
+    }
+    "Layout done: $(if ($Airports.Count) { $Airports -join ', ' } else { 'no airports' })$(if (-not $S.NoMain) { ' + main' })."
+}
+
+Export-ModuleMember -Function New-EWSettings, ConvertTo-EWIcaoList, Get-EWAirportList, Set-EWAirportList,
+    Get-EWState, Set-EWState, Get-EWSectorPath, Get-EWSectorAirports, Get-EWScreenLayout, Get-EWPlan,
+    Write-EWFiles, Get-EWInstance, Stop-EWInstance, Stop-EWLayout, Invoke-EWLayout
