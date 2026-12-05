@@ -1,0 +1,149 @@
+# EuroWrapper
+
+EuroWrapper turns one wide monitor into a ground controller's workstation for EuroScope. It opens a main radar window in the middle and one window per airport around it, sizes every window to fit its airport, and keeps them all at the same scale. A small toolbar lets you change the set of airports at any time.
+
+## What you get
+
+- **One window per airport.** Each airport window shows that airport's ground layout, framed tightly around its runways, taxiways and aprons.
+- **One common scale.** Every airport window uses the same pixels per metre, so taxiways and aircraft look the same size everywhere. EuroWrapper picks the largest scale at which all your airports fit.
+- **No wasted screen.** In *Fill* mode (the default), the airport windows tile the sides of the screen and the main window takes all the remaining width. In *Compact* mode, the main window keeps a fixed width and each airport window is only as large as its airport.
+- **A radar main window.** The main window opens `Norway RADAR.asr` and uses the full screen height.
+- **Clean airport windows.** Airport windows show only the METAR list. Your own list settings stay untouched.
+- **Windows that stay framed.** Move or resize an airport window and it keeps its airport centred at the same scale.
+- **A toolbar to steer it all.** Add and remove airports, apply the layout, and close everything from one place.
+- **Your own EuroScope stays yours.** EuroWrapper only moves and closes the windows it started. It never needs administrator rights to run.
+
+## Use cases
+
+- **Covering several fields at once.** Watch Gardermoen, Flesland and Sola side by side while you work the radar in the middle.
+- **Changing the set mid-session.** Traffic moves north? Add Værnes, remove Sola, and press Apply. EuroWrapper closes, opens and rearranges only what changed.
+- **Starting a session in one step.** Press Apply once and every window opens in its place, framed and ready.
+- **Ending a session in one step.** Click × on the toolbar to close every EuroWrapper window and the toolbar itself.
+
+## Requirements
+
+- Windows with an ultrawide monitor (the widest monitor is used).
+- EuroScope 3.2.3.2, installed in `C:\Program Files (x86)\EuroScope`.
+- PowerShell 7 (`pwsh`) is recommended. Windows PowerShell 5.1 also works.
+- To build the plug-in: Visual Studio 2022 Build Tools with the C++ workload.
+- Optional: [mise](https://mise.jdx.dev) for the short task commands below.
+
+## Setup
+
+1. **Patch EuroScope once.** The patch lets EuroScope's main window take any size. Close EuroScope, open PowerShell as administrator, and run:
+
+   ```powershell
+   .\Patch-EuroScopeResize.ps1
+   ```
+
+   The patch checks that it is changing the original 3.2.3.2 file. `-Mode Restore` puts the original back.
+
+2. **Build the plug-in.** The EuroWrapper plug-in keeps each airport window framed and lets the toolbar talk to EuroScope directly.
+
+   ```powershell
+   mise run build
+   ```
+
+   Without mise, run `.\plugin\build.ps1`. EuroWrapper also works without the plug-in, but framing is slower and doesn't survive resizing.
+
+3. **Check the defaults.** EuroWrapper starts from your EuroScope profiles. Out of the box it uses the Norwegian (ENOR) setup: the `Thor ENOR GND.prf` profile, the sector file from `Norway NC.prf`, `Norway GROUND.asr` for airports and `Norway RADAR.asr` for the main window. See [Configuration](#configuration) to change them.
+
+## Everyday use
+
+Start the toolbar:
+
+```powershell
+mise run toolbar
+```
+
+Or double-click `EW-Toolbar.cmd`.
+
+The toolbar sits on top of the screen as a small **EW** button.
+
+- **Click EW** to expand or collapse the toolbar. **Drag EW** to move it. **Right-click EW** for more options.
+- **Type an ICAO code** and press Enter to add an airport. EuroWrapper checks the code against your sector file.
+- **Click ×** on an airport to remove it.
+- **Press Apply** to make the windows match your list. Amber airports open, struck-through airports close, and every window moves into its new place.
+- **Click × at the right end** to close every EuroWrapper window and the toolbar.
+
+Airport colours tell you what Apply will do:
+
+| Colour | Meaning |
+|---|---|
+| White | The window is open. |
+| Amber | The window opens when you press Apply. |
+| Red, struck through | The window closes when you press Apply. Click + to keep it. |
+
+The right-click menu lets you:
+
+- turn the main window on or off,
+- switch between *Fill* and *Compact* layouts,
+- centre airports on their reference point instead of framing their layout,
+- close all EuroWrapper windows but keep the toolbar,
+- put the toolbar back in its default place,
+- exit the toolbar and leave the windows open.
+
+EuroWrapper remembers your airports and toolbar settings between sessions.
+
+### From the command line
+
+`Start-EuroScopeLayout.ps1` does the same as Apply, without the toolbar:
+
+```powershell
+.\Start-EuroScopeLayout.ps1 -Airports ENGM, ENBR, ENZV   # open or update the layout
+.\Start-EuroScopeLayout.ps1                              # use the saved airport list
+.\Start-EuroScopeLayout.ps1 -Stop                        # close every EuroWrapper window
+```
+
+To preview a layout without opening anything:
+
+```powershell
+mise run plan ENGM ENBR ENZV
+```
+
+## Configuration
+
+Pass these as parameters to `Start-EuroScopeLayout.ps1`. Run `Get-Help .\Start-EuroScopeLayout.ps1 -Full` for the complete list.
+
+| Parameter | What it changes |
+|---|---|
+| `-Profile` | The EuroScope profile airport windows start from. |
+| `-SectorProfile` | The profile whose sector file EuroWrapper measures airports with. |
+| `-Asr` | The ASR airport windows start from. |
+| `-MainProfile`, `-MainAsr` | The profile and ASR of the main window. |
+| `-Mode Fill` / `-Mode Compact` | How the screen is shared. |
+| `-NoMain` | Leave out the main window. |
+| `-MarginMeters` | Extra space around each airport. |
+| `-MainWidthFraction` | The main window's width in *Compact* mode, and its minimum width in *Fill* mode. |
+| `-NoPlugin` | Frame airport windows without the plug-in. |
+
+To show other lists in airport windows, change the `AirportLists` default of `New-EWSettings` in `EWLayout.psm1`. It takes EuroScope list names (such as `DEP` or `SIL`), screen panels (`METAR`, `CONTROLLERS`, `AIRCRAFT`) and plug-in list titles (such as `SECTOR LIST`).
+
+## How it works
+
+EuroWrapper measures each airport from your sector file, then works out the largest common scale at which every airport fits beside the main window. It writes a profile and an ASR for each window and starts EuroScope with them. All generated files start with `EW`, and EuroWrapper rewrites them on every Apply. Your own profiles, ASRs and settings files are never changed.
+
+The EuroWrapper plug-in runs inside each airport window. It frames the airport as soon as the window opens, keeps it framed when the window changes size, and answers the toolbar directly, so Apply doesn't have to wait or type commands.
+
+EuroWrapper recognises its own windows by the profile they were started with. Any EuroScope you start yourself is left alone.
+
+## Troubleshooting
+
+- **An airport window loses its framing when you resize it.** The window runs without the plug-in. Build it (`mise run build`), close that window, and press Apply.
+- **Apply reports an error.** Hover over the status text in the toolbar to see the full log.
+- **The EuroScope toolbar doesn't stretch with the window.** Apply the resize patch (see [Setup](#setup)).
+- **EuroScope logs that it can't write `ipaddr.txt`.** That's expected: EuroWrapper runs EuroScope without administrator rights, and EuroScope can't write into its program folder. It doesn't affect anything.
+
+## Development
+
+| Command | What it does |
+|---|---|
+| `mise run build` | Builds the plug-in. |
+| `mise run test` | Runs the plug-in's unit tests and the layout checks in both PowerShell versions. Opens no windows. |
+| `mise run plan` | Prints a layout without opening anything. |
+| `mise run toolbar` | Starts the toolbar. |
+| `mise run layout` | Opens or updates the layout from the command line. |
+| `mise run stop` | Closes every EuroWrapper window. |
+| `mise run clean` | Removes the plug-in build output. |
+
+`AGENTS.md` collects the details that matter when you change the code: how EuroScope behaves, known pitfalls, and how to test safely next to a running session.
