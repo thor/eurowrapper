@@ -31,6 +31,7 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 ## How EuroScope behaves (found by testing)
 
 - `GetRadarArea()` excludes the toolbar and chat lines; only the chat tab labels (one row per message handler) overlap its bottom, hence `ChatTabsHeight`.
+- `.dcenter <ICAO>` sets the projection centre, not just the view: without it an airport far from the previous centre is drawn distorted. Every airport window needs it, before `.ew view` (it moves the view).
 - `SetDisplayArea` makes the view cover the given area, growing it to the view's aspect; an area computed with the radar area's exact aspect therefore maps one-to-one.
 - Without the plug-in, the startup ASR's area is widened to the dialog's initial shape and kept, so the layout reopens the ASR through fast key 1 (`F1`, then `WM_CHAR '1'`) after sizing the window. Reverse-engineering notes (addresses, fast-key path, `.dcenter`) live in the comments of both `.ps1` scripts.
 - A window's border can still change after the first move during startup; `PlaceClient` re-measures and the layout re-checks every window at the end.
