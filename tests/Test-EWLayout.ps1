@@ -60,10 +60,16 @@ if ((Test-Path -LiteralPath $defaults.Profile) -and (Test-Path -LiteralPath $def
     $sandbox = Join-Path ([IO.Path]::GetTempPath()) "EW-test-$PID"
     try {
         $asrRel = $defaults.Asr.Substring($defaults.DataFolder.Length)
+        $mainAsrRel = $defaults.MainAsr.Substring($defaults.DataFolder.Length)
         New-Item -ItemType Directory -Force (Split-Path (Join-Path $sandbox $asrRel)) | Out-Null
         Copy-Item -LiteralPath $defaults.Profile -Destination $sandbox
         Copy-Item -LiteralPath $defaults.Asr -Destination (Join-Path $sandbox $asrRel)
-        $s = New-EWSettings -Profile (Join-Path $sandbox (Split-Path $defaults.Profile -Leaf)) -Asr (Join-Path $sandbox $asrRel) -SectorProfile $defaults.SectorProfile
+        $s = New-EWSettings -Profile (Join-Path $sandbox (Split-Path $defaults.Profile -Leaf)) -Asr (Join-Path $sandbox $asrRel) `
+                            -MainAsr (Join-Path $sandbox $mainAsrRel) -SectorProfile $defaults.SectorProfile
+
+        $mainPrf = [IO.File]::ReadAllLines((Write-EWMainProfile $s), [Text.Encoding]::GetEncoding(28591))
+        Assert-That (@($mainPrf -match "^RecentFiles`tRecent1`t").Count -eq 1 -and
+                     @($mainPrf -match ("^RecentFiles`tRecent1`t" + [regex]::Escape($mainAsrRel) + '$')).Count -eq 1) 'EW main.prf opens MainAsr'
         $plan = Get-EWPlan -Settings $s -Airports ENGM
         Write-EWFiles -Settings $s -Plan $plan
         $prf = [IO.File]::ReadAllLines((Join-Path $sandbox 'EW ENGM.prf'), [Text.Encoding]::GetEncoding(28591))

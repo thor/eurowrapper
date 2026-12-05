@@ -34,11 +34,11 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 - `SetDisplayArea` makes the view cover the given area, growing it to the view's aspect; an area computed with the radar area's exact aspect therefore maps one-to-one.
 - Without the plug-in, the startup ASR's area is widened to the dialog's initial shape and kept, so the layout reopens the ASR through fast key 1 (`F1`, then `WM_CHAR '1'`) after sizing the window. Reverse-engineering notes (addresses, fast-key path, `.dcenter`) live in the comments of both `.ps1` scripts.
 - A window's border can still change after the first move during startup; `PlaceClient` re-measures and the layout re-checks every window at the end.
-- EW windows are recognised by command line (`EuroScope.exe "<profile folder>\EW <ICAO>.prf"`); the main window, started with the user's unchanged profile, by the PID and start time in `EW state.json`.
+- EW windows are recognised by command line: `EuroScope.exe "<profile folder>\EW <ICAO>.prf"`, and `EW main.prf` for the main window (a copy of the main profile opening `MainAsr`, `Norway RADAR.asr`). Main windows started by older versions used the unchanged profile and are matched by the PID and start time in `EW state.json`.
 
 ## Code style
 
-- C++: C++20 under `/W4 /WX /permissive-`; strong unit types (`Units.h`), `enum class`/`std::variant` over flags and strings; SDK-free core (`Geo`, `Command`) with unit tests in `plugin/tests`, thin SDK adapters. Comments say why, never what.
+- C++: latest standard MSVC offers (`/std:c++latest`) under `/W4 /WX /permissive-`; strong unit types (`Units.h`), `std::variant` and `std::expected` (monadic `and_then`/`transform`) over flags and error codes; the SDK requires a screen to `delete this` in `OnAsrContentToBeClosed`, the only manual ownership; SDK-free core (`Geo`, `Command`) with unit tests in `plugin/tests`, thin SDK adapters. Comments say why, never what.
 - Every generated file and folder is prefixed `EW`.
 
 ## Git

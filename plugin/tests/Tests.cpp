@@ -21,12 +21,10 @@ void expect(bool condition, std::string_view what, std::source_location where = 
 bool near(double a, double b, double tolerance = 1e-9) { return std::abs(a - b) <= tolerance; }
 
 const ew::Command* commandOf(const std::optional<ew::ParseResult>& result) {
-    return result ? std::get_if<ew::Command>(&*result) : nullptr;
+    return result && result->has_value() ? &**result : nullptr;
 }
 
-bool isError(const std::optional<ew::ParseResult>& result) {
-    return result && std::holds_alternative<ew::ParseError>(*result);
-}
+bool isError(const std::optional<ew::ParseResult>& result) { return result && !result->has_value(); }
 
 using namespace ew;
 

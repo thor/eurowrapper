@@ -2,6 +2,7 @@
 
 #include "Geo.h"
 
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -28,7 +29,7 @@ struct ParseError {
     std::string message;
 };
 
-using ParseResult = std::variant<Command, ParseError>;
+using ParseResult = std::expected<Command, ParseError>;
 
 inline constexpr std::string_view commandPrefix = ".ew";
 inline constexpr std::string_view usage =

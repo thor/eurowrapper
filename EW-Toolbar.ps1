@@ -10,7 +10,8 @@
   closes on Apply (click + to keep it).
 
   The toolbar sits in a strip kept free above the main window. Drag it by "EW" to move it;
-  right-click "EW" for the menu (main window on/off, .center framing, Fill/Compact layout,
+  the x at the right closes every EW window and the toolbar. Right-click "EW" for the menu
+  (main window on/off, .center framing, Fill/Compact layout,
   close all windows, dock, exit). In Fill layout (the default) the toolbar follows the main
   window, which moves and resizes with the set of airports. Exiting the toolbar leaves the EuroScope windows running.
 
@@ -72,6 +73,7 @@ $iss.ImportPSModule([string[]]@($modulePath))
 $rs = [runspacefactory]::CreateRunspace($iss)
 $rs.Open()
 $script:ps = $null; $script:async = $null; $script:out = $null; $script:outIdx = 0; $script:log = @()
+$script:exitWhenDone = $false
 
 function Start-Work([scriptblock]$Work, [object[]]$Arguments) {
     if ($script:async) { return }
@@ -98,6 +100,10 @@ function Receive-Work {
     if (-not $failed -and $script:ps.Streams.Error.Count) { $failed = $script:ps.Streams.Error[0].Exception }
     $script:ps.Dispose(); $script:ps = $null; $script:async = $null
     if ($failed) { $script:log += "ERROR: $($failed.Message)"; Set-Status $failed.Message -Problem }
+    if ($script:exitWhenDone) {
+        $script:exitWhenDone = $false
+        if (-not $failed) { $form.Close(); return }
+    }
     Update-Running
     Update-View
     if ($script:docked) { Move-ToDock }   # the main window may have moved
@@ -169,6 +175,12 @@ $status = New-Object Windows.Forms.Label
 $status.AutoSize = $false; $status.AutoEllipsis = $true; $status.Width = 300; $status.Height = 22
 $status.TextAlign = 'MiddleLeft'; $status.ForeColor = $dim; $status.Margin = New-Pad 6 3 4 3
 $bar.Controls.Add($status)
+
+$quitBtn = New-FlatButton ([string][char]0x00D7) 24
+$quitBtn.Margin = New-Pad 0 3 3 3
+$quitBtn.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(196, 43, 28)
+$tips.SetToolTip($quitBtn, 'Close all EW windows and the toolbar')
+$bar.Controls.Add($quitBtn)
 
 function Set-Status([string]$text, [switch]$Problem) {
     $status.Text = $text
@@ -268,6 +280,14 @@ function Invoke-Apply {
     Start-Work { param($s, $a) $ErrorActionPreference = 'Stop'; Invoke-EWLayout -Settings $s -Airports $a } @((Get-Settings), [string[]]$script:wanted.ToArray())
 }
 
+function Close-AllAndExit {
+    if ($script:async) { Set-Status 'Busy; try again when the layout is done.' -Problem; return }
+    $question = 'Close every EW EuroScope window (airports and main) and the toolbar?'
+    if ([Windows.Forms.MessageBox]::Show($form, $question, 'EW toolbar', 'OKCancel', 'Question') -ne 'OK') { return }
+    $script:exitWhenDone = $true
+    Start-Work { param($s) $ErrorActionPreference = 'Stop'; Stop-EWLayout -Settings $s } @(, (Get-Settings))
+}
+
 function Move-ToDock {
     # Above the main window as last laid out (Fill moves it), else where it would go.
     $st = Get-EWState $base
@@ -287,6 +307,7 @@ $menuFill = New-Object Windows.Forms.ToolStripMenuItem 'Fill screen (main window
 [void]$menu.Items.Add('-')
 $menuDock = $menu.Items.Add('Dock above main window')
 $menuExit = $menu.Items.Add('Exit toolbar (windows stay open)')
+$menuQuit = $menu.Items.Add('Close all EW windows and exit')
 $grip.ContextMenuStrip = $menu
 
 $menuApply.Add_Click({ Invoke-Apply })
@@ -315,6 +336,8 @@ $menuDock.Add_Click({
     Move-ToDock
 })
 $menuExit.Add_Click({ $form.Close() })
+$menuQuit.Add_Click({ Close-AllAndExit })
+$quitBtn.Add_Click({ Close-AllAndExit })
 
 # Events
 $grip.Add_MouseDown({

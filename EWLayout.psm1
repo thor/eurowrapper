@@ -429,8 +429,9 @@ function New-EWSettings {
         # Profile whose sector file is used to measure the airports.
         [string]$SectorProfile = "$env:APPDATA\EuroScope\Norway NC.prf",
         [string]$Asr = "$env:APPDATA\EuroScope\ENOR\ASR\Norway GROUND.asr",
-        # Profile for the main (middle) window, started unchanged.
+        # Profile for the main (middle) window; it is started as "EW main.prf", a copy opening MainAsr.
         [string]$MainProfile,
+        [string]$MainAsr = "$env:APPDATA\EuroScope\ENOR\ASR\Norway RADAR.asr",
         [switch]$NoMain,
         [switch]$CenterCommand,
         # Fill: the main window takes all width the airports don't need, and the airport
@@ -458,7 +459,7 @@ function New-EWSettings {
     )
     if (-not $MainProfile) { $MainProfile = $Profile }
     [pscustomobject]@{
-        Profile = $Profile; SectorProfile = $SectorProfile; Asr = $Asr; MainProfile = $MainProfile
+        Profile = $Profile; SectorProfile = $SectorProfile; Asr = $Asr; MainProfile = $MainProfile; MainAsr = $MainAsr
         NoMain = $NoMain.IsPresent; CenterCommand = $CenterCommand.IsPresent; Mode = $Mode; EuroScope = $EuroScope
         MainWidthFraction = $MainWidthFraction; MarginMeters = $MarginMeters; Gap = $Gap
         MinWidth = $MinWidth; MinHeight = $MinHeight; ToolbarHeight = $ToolbarHeight
@@ -640,6 +641,20 @@ function Write-EWFiles {
 
 # ---- Running instances ----
 
+function Write-EWMainProfile {
+    <# Writes "EW main.prf": the main profile with MainAsr as the ASR opened at startup. Returns its path. #>
+    param([Parameter(Mandatory)]$Settings)
+    $S = $Settings
+    if (-not $S.MainAsr.StartsWith($S.DataFolder, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "MainAsr must be inside the profile folder $($S.DataFolder)."
+    }
+    $lines = @([IO.File]::ReadAllLines($S.MainProfile, $script:Latin1) | Where-Object { $_ -notmatch "^RecentFiles`tRecent1`t" }) +
+             "RecentFiles`tRecent1`t$($S.MainAsr.Substring($S.DataFolder.Length))"
+    $prf = Join-Path $S.DataFolder "$script:Prefix main.prf"
+    [IO.File]::WriteAllLines($prf, [string[]]$lines, $script:Latin1)
+    $prf
+}
+
 function Get-EWInstance {
     <# Running EuroScope processes started by EW: Name is the ICAO, or 'main' for the tracked main window. #>
     param([Parameter(Mandatory)]$Settings)
@@ -650,8 +665,10 @@ function Get-EWInstance {
     foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name = '$exe'")) {
         $cl = [string]$p.CommandLine
         if ($cl -match $pattern) {
-            [pscustomobject]@{ Name = $Matches[1].ToUpperInvariant(); ProcessId = [int]$p.ProcessId; IsMain = $false }
-        } elseif ($state.MainPid -and [int]$p.ProcessId -eq [int]$state.MainPid -and
+            $name = $Matches[1].ToUpperInvariant()
+            $isMain = $name -eq 'MAIN'
+            [pscustomobject]@{ Name = $(if ($isMain) { 'main' } else { $name }); ProcessId = [int]$p.ProcessId; IsMain = $isMain }
+        } elseif ($state.MainPid -and [int]$p.ProcessId -eq [int]$state.MainPid -and   # main windows from before "EW main.prf"
                   $cl.IndexOf('"' + $S.MainProfile + '"', [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
                   [Math]::Abs($p.CreationDate.ToUniversalTime().Ticks - [long]$state.MainStartUtcTicks) -lt 2e7) {
             [pscustomobject]@{ Name = 'main'; ProcessId = [int]$p.ProcessId; IsMain = $true }
@@ -731,16 +748,17 @@ function Invoke-EWLayout {
 
     $jobs = @()
     if (-not $S.NoMain) {
-        $jobs += [pscustomobject]@{ Name = 'main'; Profile = $S.MainProfile; Place = $plan.Main; ReopenAsr = $false; Commands = @() }
+        $jobs += [pscustomobject]@{ Name = 'main'; Profile = (Write-EWMainProfile $S); Place = $plan.Main; ReopenAsr = $false; Commands = @() }
     }
     foreach ($a in $plan.Airports) {
         $p = $a.Place
         "  {0}: {1,4} x {2,4} px at ({3},{4})  frame {5:N0} x {6:N0} m from {7}" -f $a.Icao, $p.W, $p.H, $p.X, $p.Y, $a.Frame.WidthM, $a.Frame.HeightM, $a.Source
         if ($S.UsePlugin) {
-            # The plug-in keeps this centre and scale whatever the window's size, so moving the
-            # window later needs no further commands.
+            # .dcenter sets the projection centre, so the airport is drawn without the distortion
+            # of a projection centred elsewhere; it also moves the view, so .ew view comes after.
+            # The plug-in then keeps that centre and scale whatever the window's size.
             $f = $a.Frame
-            $commands = @([string]::Format([Globalization.CultureInfo]::InvariantCulture, '.ew view {0:F6} {1:F6} {2:F6} 0 {3}', $f.Lat, $f.Lon, $plan.Scale, $S.ChatTabsHeight))
+            $commands = @(".dcenter $($a.Icao)") + @([string]::Format([Globalization.CultureInfo]::InvariantCulture, '.ew view {0:F6} {1:F6} {2:F6} 0 {3}', $f.Lat, $f.Lon, $plan.Scale, $S.ChatTabsHeight))
             $reopen = $false
         } else {
             $commands = @(".dcenter $($a.Icao)") + @(if ($S.CenterCommand) { ".center $($a.Icao)" })
@@ -760,7 +778,6 @@ function Invoke-EWLayout {
         $proc = Start-EWEuroScope -Settings $S -Profile $j.Profile
         $j | Add-Member Process $proc
         $j | Add-Member Started $true
-        if ($j.Name -eq 'main') { Set-EWState $S @{ MainPid = $proc.Id; MainStartUtcTicks = $proc.StartTime.ToUniversalTime().Ticks } }
     }
     $deadline = (Get-Date).AddSeconds($S.StartupTimeoutSeconds)
     foreach ($j in $jobs) {
@@ -800,4 +817,4 @@ function Invoke-EWLayout {
 
 Export-ModuleMember -Function New-EWSettings, ConvertTo-EWIcaoList, Get-EWAirportList, Set-EWAirportList,
     Get-EWState, Set-EWState, Get-EWSectorPath, Get-EWSectorAirports, Get-EWScreenLayout, Get-EWPlan,
-    Write-EWFiles, Get-EWInstance, Stop-EWInstance, Stop-EWLayout, Invoke-EWLayout
+    Write-EWFiles, Write-EWMainProfile, Get-EWInstance, Stop-EWInstance, Stop-EWLayout, Invoke-EWLayout

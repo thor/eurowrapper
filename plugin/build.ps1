@@ -28,7 +28,7 @@ $bin = Join-Path $root 'bin'
 $obj = Join-Path $root 'obj'
 New-Item -ItemType Directory -Force $bin, "$obj\plugin", "$obj\tests" | Out-Null
 
-$flags = '/nologo /std:c++20 /W4 /WX /permissive- /EHsc /utf-8 /Zc:__cplusplus /MT /O2 /DNDEBUG ' +
+$flags = '/nologo /std:c++latest /W4 /WX /permissive- /EHsc /utf-8 /Zc:__cplusplus /MT /O2 /DNDEBUG ' +
          "/external:anglebrackets /external:W0 /external:I `"$EuroScopeDir`""
 $sources = (Get-ChildItem "$root\src\*.cpp" | ForEach-Object { "`"$($_.FullName)`"" }) -join ' '
 $coreSources = "`"$root\src\Geo.cpp`" `"$root\src\Command.cpp`""

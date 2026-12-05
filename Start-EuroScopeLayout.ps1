@@ -79,8 +79,10 @@ param(
     # Profile whose sector file is used to measure the airports.
     [string]$SectorProfile = "$env:APPDATA\EuroScope\Norway NC.prf",
     [string]$Asr = "$env:APPDATA\EuroScope\ENOR\ASR\Norway GROUND.asr",
-    # Profile for the main (middle) window, started unchanged. Use -NoMain to skip it.
+    # Profile for the main (middle) window; started as "EW main.prf", a copy that opens -MainAsr. Use -NoMain to skip it.
     [string]$MainProfile = $Profile,
+    # ASR the main window opens (through a generated "EW main.prf").
+    [string]$MainAsr = "$env:APPDATA\EuroScope\ENOR\ASR\Norway RADAR.asr",
     [switch]$NoMain,
     [switch]$CenterCommand,
     # Fill (default): the main window takes all spare width and the airport windows tile the

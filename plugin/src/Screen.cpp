@@ -37,24 +37,22 @@ bool Screen::OnCompileCommand(const char* commandLine) {
     const auto parsed = parseCommand(commandLine);
     if (!parsed) return false;
 
+    if (!*parsed) {
+        report(parsed->error().message);
+        return true;
+    }
     std::visit(Overloaded{
-                   [this](const ParseError& error) { report(error.message); },
-                   [this](const Command& command) {
-                       std::visit(Overloaded{
-                                      [this](const ShowView& show) {
-                                          view_ = show.view;
-                                          apply();
-                                      },
-                                      [this](const ReleaseView&) {
-                                          view_.reset();
-                                          appliedTo_.reset();
-                                      },
-                                      [this](const ReportStatus&) { report(status()); },
-                                  },
-                                  command);
+                   [this](const ShowView& show) {
+                       view_ = show.view;
+                       apply();
                    },
+                   [this](const ReleaseView&) {
+                       view_.reset();
+                       appliedTo_.reset();
+                   },
+                   [this](const ReportStatus&) { report(status()); },
                },
-               *parsed);
+               **parsed);
     return true;
 }
 
@@ -64,8 +62,7 @@ void Screen::OnRefresh(HDC, int phase) {
 }
 
 void Screen::OnAsrContentToBeClosed() {
-    // EuroScope owns no reference to this object after the ASR closes; the SDK leaves
-    // freeing it to the plugin, which created it in OnRadarScreenCreated.
+    // The SDK's contract: a plug-in-created screen frees itself as the last action here.
     delete this;
 }
 
