@@ -1,0 +1,46 @@
+# EuroWrapper tasks: `mise tasks` lists them, `mise run <task> [args]` runs one.
+# Nothing here needs administrator rights. Tasks that open EuroScope windows say so.
+
+[tasks.build]
+description = "Build the EuroScope plug-in (plugin/bin/EWPlugin.dll)"
+run = "pwsh -NoProfile -File plugin/build.ps1 -Target Plugin"
+sources = ["plugin/src/**/*", "plugin/build.ps1"]
+outputs = ["plugin/bin/EWPlugin.dll"]
+
+[tasks."test:plugin"]
+description = "Build and run the plug-in's unit tests"
+run = "pwsh -NoProfile -File plugin/build.ps1 -Target Tests"
+
+[tasks."test:layout"]
+description = "Offline layout checks in Windows PowerShell 5.1 and pwsh 7 (starts no EuroScope)"
+depends = ["build"]
+run = [
+    "pwsh -NoProfile -File tests/Test-EWLayout.ps1",
+    "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Test-EWLayout.ps1",
+]
+
+[tasks.test]
+description = "All tests"
+depends = ["test:plugin", "test:layout"]
+
+[tasks.plan]
+description = "Print the layout for airports without opening anything, e.g. `mise run plan ENGM ENBR -Mode Compact`"
+run = "pwsh -NoProfile -File tools/Show-EWPlan.ps1"
+
+[tasks.toolbar]
+description = "Start the EW toolbar (opens EuroScope windows when you press Apply)"
+depends = ["build"]
+run = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File EW-Toolbar.ps1"
+
+[tasks.layout]
+description = "OPENS EUROSCOPE WINDOWS: lay out airports, e.g. `mise run layout -Airports ENGM,ENBR` (no args: saved list)"
+depends = ["build"]
+run = "pwsh -NoProfile -File Start-EuroScopeLayout.ps1"
+
+[tasks.stop]
+description = "Close every EW EuroScope window (only windows EW started)"
+run = "pwsh -NoProfile -File Start-EuroScopeLayout.ps1 -Stop"
+
+[tasks.clean]
+description = "Remove plug-in build output"
+run = "pwsh -NoProfile -Command \"Remove-Item -Recurse -Force -ErrorAction SilentlyContinue plugin/bin, plugin/obj\""

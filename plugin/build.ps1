@@ -1,16 +1,17 @@
 <#
 .SYNOPSIS
-  Builds EWPlugin.dll (32-bit, like EuroScope) and runs the unit tests.
+  Builds EWPlugin.dll (32-bit, like EuroScope) and/or builds and runs the unit tests.
 
 .DESCRIPTION
   Needs the Visual Studio C++ build tools (found with vswhere) and the plug-in SDK that ships
   with EuroScope (EuroScopePlugIn.h and EuroScopePlugInDll.lib in its program folder).
-  Output: bin\EWPlugin.dll, bin\EWPluginTests.exe.
+  Output: bin\EWPlugin.dll, bin\EWPluginTests.exe. The two targets use separate object folders,
+  so they can be built at the same time.
 #>
 [CmdletBinding()]
 param(
     [string]$EuroScopeDir = 'C:\Program Files (x86)\EuroScope',
-    [switch]$SkipTests
+    [ValidateSet('All', 'Plugin', 'Tests')] [string]$Target = 'All'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -37,10 +38,12 @@ function Invoke-Msvc([string]$arguments) {
     if ($LASTEXITCODE) { throw "Build failed ($LASTEXITCODE)." }
 }
 
-Invoke-Msvc "cl $flags /LD $sources /Fo`"$obj\plugin\\`" /Fe`"$bin\EWPlugin.dll`" /link /DLL `"$EuroScopeDir\EuroScopePlugInDll.lib`""
-if (-not $SkipTests) {
+if ($Target -in 'All', 'Plugin') {
+    Invoke-Msvc "cl $flags /LD $sources /Fo`"$obj\plugin\\`" /Fe`"$bin\EWPlugin.dll`" /link /DLL /IMPLIB:`"$obj\plugin\EWPlugin.lib`" `"$EuroScopeDir\EuroScopePlugInDll.lib`""
+    "Built $bin\EWPlugin.dll"
+}
+if ($Target -in 'All', 'Tests') {
     Invoke-Msvc "cl $flags `"$root\tests\Tests.cpp`" $coreSources /Fo`"$obj\tests\\`" /Fe`"$bin\EWPluginTests.exe`""
     & "$bin\EWPluginTests.exe"
     if ($LASTEXITCODE) { throw 'Unit tests failed.' }
 }
-"Built $bin\EWPlugin.dll"
