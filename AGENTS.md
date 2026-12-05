@@ -1,0 +1,46 @@
+# EuroWrapper (EW)
+
+Lays out one EuroScope 3.2.3.2 window per airport around a main window on the user's 3440×1440 ultrawide, at one common scale (px per metre). Pieces: `EWLayout.psm1` (engine), `Start-EuroScopeLayout.ps1` (CLI), `EW-Toolbar.ps1` (WinForms toolbar), `plugin/` (C++ EuroScope plug-in), `Patch-EuroScopeResize.ps1` (patches `EuroScope.exe` so its window resizes; the user applies it). Tasks: `mise tasks`.
+
+## The user's EuroScope session is live
+
+The user runs their own EuroScope instances and their own EW session (toolbar, EW windows, `%APPDATA%\EuroScope\EW *` files) while you work. A test once closed their EW session and deleted their files.
+
+- Touch only processes and files you created in the current step: record EuroScope PIDs and existing `EW*` files first (`Get-EWInstance`, `Get-ChildItem "$env:APPDATA\EuroScope" -Recurse -Filter 'EW*'`), and close or delete only what is new.
+- Ask before every live test that opens EuroScope windows; an approval covers that one test.
+- Prefer offline checks: `mise run test` starts nothing and writes nothing under `%APPDATA%` (it uses a sandbox copy of the profile folder). `mise run stop` closes the user's EW windows too.
+- Drive the engine through the module (`Invoke-EWLayout`) in live tests: `Start-EuroScopeLayout.ps1 -Airports` overwrites the user's `EW airports.txt`.
+- Leave `EuroScope.exe` as it is; the user applies the patch from an elevated shell.
+
+## Live-test techniques
+
+- Nothing needs admin: `Start-EWEuroScope` starts EuroScope with `__COMPAT_LAYER=RunAsInvoker` (EuroScope then logs a harmless `ipaddr.txt` error). Windows strips that variable from child processes, so a script cannot detect it.
+- Screenshots: `Graphics.CopyFromScreen` works; `PrintWindow` returns black for the radar.
+- Plug-in output (`.ew status`) appears in the "EuroWrapper" chat tab, which is not selected by default: post `WM_LBUTTONDOWN/UP` to the tab label (no cursor move), then screenshot.
+- UI Automation sees every WinForms control as a Pane; drive the toolbar with `WM_SETTEXT` on its EDIT child and `BM_CLICK` on its BUTTON children (find them by class and text).
+
+## Traps
+
+- EuroScope files are ANSI: read and write them as Latin-1 (`[Text.Encoding]::GetEncoding(28591)`).
+- PowerShell code runs in both 5.1 and 7 (`mise run test:layout` checks both): no `[IO.Path]::GetRelativePath`, no `[Convert]::FromHexString`, `-Encoding Default` differs, `-File` passes `A,B` as one string, `ConvertFrom-Json` turns ISO dates into `DateTime` in 7 (store ticks instead).
+- `'X' + (array) -join ':'` joins after concatenating; parenthesise the `-join`.
+- Claude Code's PowerShell guard blocks any command whose text contains `#Requires`; edit such lines with the file tools.
+- C# in `EWLayout.psm1` is loaded with `Add-Type` and cannot be reloaded in a process: test changes in a fresh `pwsh`. When adding a method, update the version guard after the `Add-Type` block to check for it.
+- The plug-in DLL is locked while EW windows run; `Install-EWPlugin` keeps the old copy and warns.
+
+## How EuroScope behaves (found by testing)
+
+- `GetRadarArea()` excludes the toolbar and chat lines; only the chat tab labels (one row per message handler) overlap its bottom, hence `ChatTabsHeight`.
+- `SetDisplayArea` makes the view cover the given area, growing it to the view's aspect; an area computed with the radar area's exact aspect therefore maps one-to-one.
+- Without the plug-in, the startup ASR's area is widened to the dialog's initial shape and kept, so the layout reopens the ASR through fast key 1 (`F1`, then `WM_CHAR '1'`) after sizing the window. Reverse-engineering notes (addresses, fast-key path, `.dcenter`) live in the comments of both `.ps1` scripts.
+- A window's border can still change after the first move during startup; `PlaceClient` re-measures and the layout re-checks every window at the end.
+- EW windows are recognised by command line (`EuroScope.exe "<profile folder>\EW <ICAO>.prf"`); the main window, started with the user's unchanged profile, by the PID and start time in `EW state.json`.
+
+## Code style
+
+- C++: C++20 under `/W4 /WX /permissive-`; strong unit types (`Units.h`), `enum class`/`std::variant` over flags and strings; SDK-free core (`Geo`, `Command`) with unit tests in `plugin/tests`, thin SDK adapters. Comments say why, never what.
+- Every generated file and folder is prefixed `EW`.
+
+## Git
+
+Local repository, no remote. The user decides when work merges to `main`.
