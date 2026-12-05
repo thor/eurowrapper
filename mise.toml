@@ -30,7 +30,7 @@ run = "pwsh -NoProfile -File tools/Show-EWPlan.ps1"
 [tasks.toolbar]
 description = "Start the EW toolbar (opens EuroScope windows when you press Apply)"
 depends = ["build"]
-run = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File EW-Toolbar.ps1"
+run = "pwsh -NoProfile -File EW-Toolbar.ps1"
 
 [tasks.layout]
 description = "OPENS EUROSCOPE WINDOWS: lay out airports, e.g. `mise run layout -Airports ENGM,ENBR` (no args: saved list)"

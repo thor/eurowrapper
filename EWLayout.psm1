@@ -615,6 +615,14 @@ function Get-EWPlan {
     }
 }
 
+function Get-EWFileHash([string]$Path) {
+    <# SHA-256 of a file that another process may hold open, such as a plug-in EuroScope has loaded:
+       Get-FileHash refuses those, in both PowerShell versions. #>
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { [BitConverter]::ToString($sha.ComputeHash($stream)) } finally { $sha.Dispose(); $stream.Dispose() }
+}
+
 function Install-EWPlugin {
     <#
       Copies the plug-in to "<profile folder>\EW\EWPlugin.dll" and returns profile lines that load
@@ -627,7 +635,7 @@ function Install-EWPlugin {
     New-Item -ItemType Directory -Force $dir | Out-Null
     $target = Join-Path $dir 'EWPlugin.dll'
     $same = (Test-Path -LiteralPath $target) -and
-            (Get-FileHash -LiteralPath $target).Hash -eq (Get-FileHash -LiteralPath $S.PluginPath).Hash
+            (Get-EWFileHash $target) -eq (Get-EWFileHash $S.PluginPath)
     if (-not $same) {
         try { Copy-Item -LiteralPath $S.PluginPath -Destination $target -Force }
         catch { Write-Warning "EWPlugin.dll is in use by running EW windows; they keep the old build until closed." }

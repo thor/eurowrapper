@@ -55,6 +55,18 @@ foreach ($set in $AirportSets) {
     "  {0,-32} {1:N3} px/m  main {2} -> {3} px" -f $name, $fill.Scale, $compact.Main.W, $fill.Main.W
 }
 
+$locked = Join-Path ([IO.Path]::GetTempPath()) "EW-test-locked-$PID.bin"
+[IO.File]::WriteAllBytes($locked, [byte[]](1..64))
+$holder = [IO.File]::Open($locked, 'Open', 'ReadWrite', 'ReadWrite')   # like EuroScope holding its loaded plug-in
+try {
+    $hash = & (Get-Module EWLayout) { param($p) Get-EWFileHash $p } $locked
+    Assert-That ($hash -match '^[0-9A-F-]{95}$') 'hashes a file another process holds open for writing'
+} catch {
+    Assert-That $false "hashes a file another process holds open for writing: $($_.Exception.Message)"
+} finally {
+    $holder.Dispose(); Remove-Item -LiteralPath $locked -ErrorAction SilentlyContinue
+}
+
 $defaults = New-EWSettings
 if ((Test-Path -LiteralPath $defaults.Profile) -and (Test-Path -LiteralPath $defaults.Asr)) {
     $sandbox = Join-Path ([IO.Path]::GetTempPath()) "EW-test-$PID"
