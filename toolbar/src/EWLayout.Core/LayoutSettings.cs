@@ -1,0 +1,115 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace EWLayout.Core;
+
+public enum LayoutMode
+{
+    /// <summary>The main window takes all width the airports don't need; airport windows tile the side columns.</summary>
+    Fill,
+    /// <summary>Fixed main width (MainWidthFraction); each window only as large as its airport.</summary>
+    Compact,
+}
+
+/// <summary>
+/// Everything a layout depends on. The defaults are the user's Norwegian (ENOR) setup; "EW
+/// settings.json" in the EuroScope profile folder overrides any of them.
+/// </summary>
+public sealed record LayoutSettings
+{
+    public static string EuroScopeData { get; } =
+        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EuroScope");
+
+    public static string DefaultFile { get; } = System.IO.Path.Combine(EuroScopeData, "EW settings.json");
+
+    /// <summary>The profile airport windows start from. Its folder holds every generated file.</summary>
+    public string Profile { get; init; } = System.IO.Path.Combine(EuroScopeData, "Thor ENOR GND.prf");
+    /// <summary>The profile whose sector file the airports are measured with.</summary>
+    public string SectorProfile { get; init; } = System.IO.Path.Combine(EuroScopeData, "Norway NC.prf");
+    /// <summary>The ASR airport windows start from.</summary>
+    public string Asr { get; init; } = System.IO.Path.Combine(EuroScopeData, @"ENOR\ASR\Norway GROUND.asr");
+    /// <summary>The main window's profile; null means <see cref="Profile"/>. It is started as "EW main.prf", a copy opening <see cref="MainAsr"/>.</summary>
+    public string? MainProfile { get; init; }
+    public string MainAsr { get; init; } = System.IO.Path.Combine(EuroScopeData, @"ENOR\ASR\Norway RADAR.asr");
+    public bool NoMain { get; init; }
+    /// <summary>Also send ".center ICAO", framing each airport symmetrically around its reference point.</summary>
+    public bool CenterCommand { get; init; }
+    public LayoutMode Mode { get; init; } = LayoutMode.Fill;
+    public string EuroScope { get; init; } = @"C:\Program Files (x86)\EuroScope\EuroScope.exe";
+    /// <summary>The main window's width in Compact, and its minimum width in Fill.</summary>
+    public double MainWidthFraction { get; init; } = 0.4;
+    public double MarginMeters { get; init; } = 100;
+    public int Gap { get; init; }
+    public int MinWidth { get; init; } = 300;
+    public int MinHeight { get; init; } = 200;
+    /// <summary>EuroScope's toolbar row, drawn over the top of the radar view.</summary>
+    public int ToolbarHeight { get; init; } = 24;
+    /// <summary>The message panel (and plug-in lines) drawn over the bottom of the radar view.</summary>
+    public int MessageAreaHeight { get; init; } = 95;
+    /// <summary>The command line strip below the radar view.</summary>
+    public int CommandBarHeight { get; init; } = 21;
+    /// <summary>Pixels kept free above the main window.</summary>
+    public int TopReserve { get; init; }
+    public int StartupTimeoutSeconds { get; init; } = 120;
+    /// <summary>
+    /// The EuroWrapper plug-in. When it exists, airport windows load it and are framed through it
+    /// instead of reopening their ASR through the fast key.
+    /// </summary>
+    public string PluginPath { get; init; } = System.IO.Path.Combine(AppContext.BaseDirectory, "EWPlugin.dll");
+    /// <summary>
+    /// With the plug-in, EuroScope's radar area already excludes the toolbar and chat lines, but the
+    /// chat tab labels (one row per message handler) are drawn over its bottom.
+    /// </summary>
+    public int ChatTabsHeight { get; init; } = 40;
+    /// <summary>
+    /// Lists airport windows show; every other is hidden. EuroScope's lists (SIL, SEL, DEP, ARR, FP,
+    /// CONFLICT, PILOTING), screen panels (METAR, CONTROLLERS, AIRCRAFT), and plug-in lists by title
+    /// (such as "SECTOR LIST").
+    /// </summary>
+    public IReadOnlyList<string> AirportLists { get; init; } = ["METAR"];
+    public bool NoPlugin { get; init; }
+
+    [JsonIgnore] public string DataFolder => System.IO.Path.GetDirectoryName(Profile)!;
+    [JsonIgnore] public string EffectiveMainProfile => MainProfile ?? Profile;
+    [JsonIgnore] public bool UsePlugin => !NoPlugin && File.Exists(PluginPath);
+    [JsonIgnore] public PackOptions Pack => new(CommandBarHeight, MinWidth, MinHeight, Gap);
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    /// <summary>The defaults, overridden by <paramref name="path"/> when it exists. Paths may use %VARIABLES%.</summary>
+    public static LayoutSettings Load(string? path = null)
+    {
+        path ??= DefaultFile;
+        LayoutSettings settings;
+        try
+        {
+            settings = File.Exists(path) ? JsonSerializer.Deserialize<LayoutSettings>(File.ReadAllText(path), Json) ?? new() : new();
+        }
+        catch (JsonException ex)
+        {
+            throw new LayoutException($"{path}: {ex.Message}");
+        }
+        settings = settings with
+        {
+            Profile = Expand(settings.Profile),
+            SectorProfile = Expand(settings.SectorProfile),
+            Asr = Expand(settings.Asr),
+            MainProfile = settings.MainProfile is null ? null : Expand(settings.MainProfile),
+            MainAsr = Expand(settings.MainAsr),
+            EuroScope = Expand(settings.EuroScope),
+            PluginPath = Expand(settings.PluginPath),
+        };
+        if (settings.MainWidthFraction is < 0.1 or > 0.9)
+            throw new LayoutException($"{path}: MainWidthFraction must be between 0.1 and 0.9.");
+        return settings;
+    }
+
+    private static string Expand(string path) => System.IO.Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
+}

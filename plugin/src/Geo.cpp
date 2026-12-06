@@ -7,8 +7,8 @@ namespace ew {
 
 namespace {
 
-// The same spherical approximation EWLayout.psm1 uses to measure airports, so a scale
-// computed there means the same here.
+// The same spherical approximation toolbar/src/EWLayout.Core/Geometry.cs uses to measure
+// airports, so a scale computed there means the same here.
 constexpr double metresPerDegreeLatitude = 110574.0;
 
 double metresPerDegreeLongitude(Degrees latitude) {

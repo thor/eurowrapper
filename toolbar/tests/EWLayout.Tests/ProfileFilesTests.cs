@@ -1,0 +1,126 @@
+using EWLayout.Core;
+
+namespace EWLayout.Tests;
+
+public sealed class ProfileFilesTests : IDisposable
+{
+    private readonly Sandbox _box = new();
+    private readonly Lines _progress = new();
+
+    public void Dispose() => _box.Dispose();
+
+    private string[] WriteTest(LayoutSettings s)
+    {
+        var plan = Planner.Plan(s, ["TEST"], Sandbox.WorkArea);
+        var prf = ProfileFiles.WriteAirportFiles(s, plan, _progress)["TEST"];
+        Assert.Equal(_box.File("EW TEST.prf"), prf);
+        return Latin1.ReadAllLines(prf);
+    }
+
+    private static string Setting(string[] prf, string key) =>
+        Assert.Single(prf, l => l.StartsWith($"Settings\t{key}\t", StringComparison.Ordinal)).Split('\t')[2];
+
+    [Fact]
+    public void ProfileOpensItsOwnAsr()
+    {
+        var prf = WriteTest(_box.Settings);
+        Assert.Equal(@"RecentFiles	Recent1	\ASR\EW\EW TEST GROUND.asr", Assert.Single(prf, l => l.StartsWith("RecentFiles\tRecent1\t", StringComparison.Ordinal)));
+        Assert.Equal(@"ASRFastKeys	1	\ASR\EW\EW TEST GROUND.asr", Assert.Single(prf, l => l.StartsWith("ASRFastKeys\t1\t", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void AirportWindowsShowOnlyTheMetarList()
+    {
+        var lists = _box.Read(@"Settings\Lists.txt");
+        var prf = WriteTest(_box.Settings);
+
+        Assert.Equal(@"\Settings\EW\EW airport Lists.txt", Setting(prf, "SettingsfileDEP"));
+        Assert.Equal(Setting(prf, "SettingsfileDEP"), Setting(prf, "SettingsfileSIL"));
+        Assert.DoesNotContain("m_Visible:1", _box.Read(Setting(prf, "SettingsfileDEP")));
+        Assert.Contains("m_X:5", _box.Read(Setting(prf, "SettingsfileDEP")));
+        Assert.Equal(["TopSky:ACList/SECTOR LIST/m_Visible:0", "TopSky:Other:1"], _box.Read(Setting(prf, "SettingsfilePLUGINS")));
+        Assert.Equal(["m_METARList:1", "m_ShowControllers:0", "m_ShowAircraft:0"], _box.Read(Setting(prf, "SettingsfileSCREEN")));
+        Assert.Equal(lists, _box.Read(@"Settings\Lists.txt"));
+    }
+
+    [Fact]
+    public void PluginIsInstalledAndFramesTheAsr()
+    {
+        var prf = WriteTest(_box.Settings);
+
+        Assert.Contains(@"Plugins	Plugin1	\EW\EWPlugin.dll", prf);
+        Assert.Contains("Plugins\tPlugin1Display0\tStandard ES radar screen", prf);
+        Assert.Equal([1, 2, 3], File.ReadAllBytes(_box.File(@"EW\EWPlugin.dll")));
+        var asr = _box.Read(@"ASR\EW\EW TEST GROUND.asr");
+        Assert.DoesNotContain("WINDOWAREA:1:2:3:4", asr);
+        Assert.Single(asr, l => l.StartsWith("WINDOWAREA:", StringComparison.Ordinal));
+        Assert.DoesNotContain("PLUGIN:EuroWrapper:View:old", asr);
+        Assert.Contains("PLUGIN:EuroWrapper:Dcenter:TEST", asr);
+        Assert.Matches(@"^PLUGIN:EuroWrapper:View:[\d.]+ [\d.]+ [\d.]+ 0 40$", Assert.Single(asr, l => l.StartsWith("PLUGIN:EuroWrapper:View:", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void WithoutThePluginNothingLoadsIt()
+    {
+        var prf = WriteTest(_box.Settings with { NoPlugin = true });
+        Assert.DoesNotContain(prf, l => l.Contains("EWPlugin", StringComparison.Ordinal));
+        Assert.DoesNotContain(_box.Read(@"ASR\EW\EW TEST GROUND.asr"), l => l.StartsWith("PLUGIN:EuroWrapper:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void LockedPluginCopyIsKeptWithAWarning()
+    {
+        Directory.CreateDirectory(_box.File("EW"));
+        File.WriteAllBytes(_box.File(@"EW\EWPlugin.dll"), [9]);
+        using (new FileStream(_box.File(@"EW\EWPlugin.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))   // like a running EuroScope
+            WriteTest(_box.Settings);
+        Assert.Equal([9], File.ReadAllBytes(_box.File(@"EW\EWPlugin.dll")));
+        Assert.Contains(_progress.Reported, l => l.Contains("in use", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MainProfileOpensTheMainAsr()
+    {
+        var prf = Latin1.ReadAllLines(ProfileFiles.WriteMainProfile(_box.Settings));
+        Assert.Equal(@"RecentFiles	Recent1	\ASR\Radar.asr", Assert.Single(prf, l => l.StartsWith("RecentFiles\tRecent1\t", StringComparison.Ordinal)));
+        Assert.Equal(_box.File("EW main.prf"), ProfileFiles.WriteMainProfile(_box.Settings));
+    }
+
+    [Fact]
+    public void HashesAFileAnotherProcessHoldsOpenForWriting()
+    {
+        using var holder = new FileStream(_box.File("EWPlugin.dll"), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        Assert.Equal(32, Latin1.Hash(_box.File("EWPlugin.dll")).Length);
+    }
+}
+
+/// <summary>The user's real profile, copied into a sandbox: checks the generator against the files EuroScope actually uses.</summary>
+public sealed class RealProfileTests
+{
+    [Fact]
+    public void GeneratesFromTheUsersProfile()
+    {
+        var real = new LayoutSettings();
+        Assert.SkipUnless(File.Exists(real.Profile) && File.Exists(real.Asr) && File.Exists(real.SectorProfile), "Needs the user's EuroScope profile.");
+        using var box = new Sandbox();
+        string Copy(string path)
+        {
+            var target = box.File(path[(real.DataFolder.Length + 1)..]);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(path, target, overwrite: true);
+            return target;
+        }
+        foreach (var line in Latin1.ReadAllLines(real.Profile))
+            if (line.Split('\t') is ["Settings", var key, var rel] && key.StartsWith("Settingsfile", StringComparison.OrdinalIgnoreCase))
+                Copy(Path.Combine(real.DataFolder, rel.TrimStart('\\')));
+        var s = real with { Profile = Copy(real.Profile), Asr = Copy(real.Asr), MainAsr = box.File(@"ASR\Radar.asr"), PluginPath = box.File("EWPlugin.dll") };
+
+        var plan = Planner.Plan(s, ["ENGM"], Sandbox.WorkArea);
+        var prf = Latin1.ReadAllLines(ProfileFiles.WriteAirportFiles(s, plan, new Lines())["ENGM"]);
+
+        Assert.Single(prf, l => l.StartsWith("RecentFiles\tRecent1\t", StringComparison.Ordinal) && l.EndsWith("EW ENGM GROUND.asr", StringComparison.Ordinal));
+        Assert.Single(prf, l => l.StartsWith("Plugins\t", StringComparison.Ordinal) && l.EndsWith(@"\EW\EWPlugin.dll", StringComparison.Ordinal));
+        var screen = prf.Single(l => l.StartsWith("Settings\tSettingsfileSCREEN\t", StringComparison.Ordinal)).Split('\t')[2];
+        Assert.Contains("m_METARList:1", box.Read(screen));
+    }
+}

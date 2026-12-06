@@ -6,9 +6,18 @@ dotnet = "10"
 
 [tasks.build]
 description = "Build the EuroScope plug-in (plugin/bin/EWPlugin.dll)"
-run = "pwsh -NoProfile -File plugin/build.ps1 -Target Plugin"
-sources = ["plugin/src/**/*", "plugin/build.ps1"]
+run = "plugin\\build.cmd Plugin"
+sources = ["plugin/src/**/*", "plugin/build.cmd"]
 outputs = ["plugin/bin/EWPlugin.dll"]
+
+[tasks."build:toolbar"]
+description = "Build the toolbar and command line (toolbar/bin/EWToolbar.exe, EWLayout.exe), with the plug-in beside them"
+depends = ["build"]
+dir = "toolbar"
+run = [
+    "dotnet publish src/EWToolbar -c Release -o bin --nologo",
+    "dotnet publish src/EWLayout -c Release -o bin --nologo",
+]
 
 [tasks."build:patcher"]
 description = "Build the resize patcher (patcher/bin/EWPatcher.exe)"
@@ -17,15 +26,12 @@ run = "dotnet publish src/EWPatcher -c Release -o bin --nologo"
 
 [tasks."test:plugin"]
 description = "Build and run the plug-in's unit tests"
-run = "pwsh -NoProfile -File plugin/build.ps1 -Target Tests"
+run = "plugin\\build.cmd Tests"
 
-[tasks."test:layout"]
-description = "Offline layout checks in Windows PowerShell 5.1 and pwsh 7 (starts no EuroScope)"
-depends = ["build"]
-run = [
-    "pwsh -NoProfile -File tests/Test-EWLayout.ps1",
-    "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Test-EWLayout.ps1",
-]
+[tasks."test:toolbar"]
+description = "Toolbar and layout engine tests (starts no EuroScope; writes only temp folders)"
+dir = "toolbar"
+run = "dotnet test --no-progress"
 
 [tasks."test:patcher"]
 description = "Resize patcher unit tests (reads EuroScope.exe; writes only temp copies)"
@@ -34,31 +40,33 @@ run = "dotnet test --no-progress"
 
 [tasks.test]
 description = "All tests"
-depends = ["test:plugin", "test:layout", "test:patcher"]
+depends = ["test:plugin", "test:toolbar", "test:patcher"]
 
 [tasks.plan]
-description = "Print the layout for airports without opening anything, e.g. `mise run plan ENGM ENBR -Mode Compact`"
-run = "pwsh -NoProfile -File tools/Show-EWPlan.ps1"
+description = "Print the layout for airports without opening anything, e.g. `mise run plan ENGM ENBR --mode Compact`"
+depends = ["build:toolbar"]
+run = "toolbar\\bin\\EWLayout.exe --plan"
 
 [tasks.toolbar]
 description = "Start the EW toolbar (opens EuroScope windows when you press Apply)"
-depends = ["build"]
-run = "pwsh -NoProfile -File EW-Toolbar.ps1"
+depends = ["build:toolbar"]
+run = "start \"\" toolbar\\bin\\EWToolbar.exe"
 
 [tasks.patcher]
 description = "Open the resize patcher (changes EuroScope.exe only when you press Apply, after a UAC prompt)"
 depends = ["build:patcher"]
-run = "pwsh -NoProfile -Command \"Start-Process patcher/bin/EWPatcher.exe\""
+run = "start \"\" patcher\\bin\\EWPatcher.exe"
 
 [tasks.layout]
-description = "OPENS EUROSCOPE WINDOWS: lay out airports, e.g. `mise run layout -Airports ENGM,ENBR` (no args: saved list)"
-depends = ["build"]
-run = "pwsh -NoProfile -File Start-EuroScopeLayout.ps1"
+description = "OPENS EUROSCOPE WINDOWS: lay out airports, e.g. `mise run layout ENGM ENBR` (no args: saved list)"
+depends = ["build:toolbar"]
+run = "toolbar\\bin\\EWLayout.exe"
 
 [tasks.stop]
 description = "Close every EW EuroScope window (only windows EW started)"
-run = "pwsh -NoProfile -File Start-EuroScopeLayout.ps1 -Stop"
+depends = ["build:toolbar"]
+run = "toolbar\\bin\\EWLayout.exe --stop"
 
 [tasks.clean]
-description = "Remove plug-in and patcher build output"
-run = "pwsh -NoProfile -Command \"Remove-Item -Recurse -Force -ErrorAction SilentlyContinue plugin/bin, plugin/obj, patcher/bin, patcher/artifacts\""
+description = "Remove plug-in, toolbar and patcher build output"
+run = "for %d in (plugin\\bin plugin\\obj toolbar\\bin toolbar\\artifacts patcher\\bin patcher\\artifacts) do @if exist %d rmdir /s /q %d"

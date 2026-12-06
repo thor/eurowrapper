@@ -16,6 +16,8 @@ jobs:
     outputs:
       patcher-released: ${{ steps.release.outputs['patcher--release_created'] }}
       patcher-tag: ${{ steps.release.outputs['patcher--tag_name'] }}
+      toolbar-released: ${{ steps.release.outputs['toolbar--release_created'] }}
+      toolbar-tag: ${{ steps.release.outputs['toolbar--tag_name'] }}
     steps:
       - uses: googleapis/release-please-action@v4
         id: release
@@ -34,5 +36,23 @@ jobs:
       - run: mise run test:patcher
       - run: mise run build:patcher
       - run: gh release upload "${{ needs.release-please.outputs.patcher-tag }}" patcher/bin/EWPatcher.exe --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  toolbar:
+    needs: release-please
+    if: needs.release-please.outputs.toolbar-released == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: jdx/mise-action@v4
+      - run: mise run test:toolbar
+      # Published directly rather than through `mise run build:toolbar`: that builds the plug-in
+      # first, which needs EuroScope's plug-in SDK, and the runner has no EuroScope.
+      - run: |
+          dotnet publish src/EWToolbar -c Release -o bin --nologo
+          dotnet publish src/EWLayout -c Release -o bin --nologo
+        working-directory: toolbar
+      - run: gh release upload "${{ needs.release-please.outputs.toolbar-tag }}" toolbar/bin/EWToolbar.exe toolbar/bin/EWLayout.exe --clobber
         env:
           GH_TOKEN: ${{ github.token }}

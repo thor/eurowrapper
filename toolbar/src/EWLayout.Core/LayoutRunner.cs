@@ -1,0 +1,193 @@
+using System.Diagnostics;
+
+namespace EWLayout.Core;
+
+public interface ILayoutRunner
+{
+    /// <summary>
+    /// Brings the running EW windows in line with <paramref name="airports"/>: closes windows of
+    /// airports no longer wanted (and duplicates), starts missing ones, and moves and re-frames
+    /// them all, because the common scale changes with the set of airports.
+    /// </summary>
+    Task ApplyAsync(LayoutSettings s, IReadOnlyList<string> airports, IProgress<string> progress, CancellationToken ct = default);
+
+    /// <summary>Closes every EW airport window and the main window.</summary>
+    Task StopAsync(LayoutSettings s, IProgress<string> progress, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Opens one EuroScope window per airport around a main window.
+///
+/// With the EuroWrapper plug-in, each airport's ASR carries its projection centre and view, so
+/// a new window comes up framed; running windows get ".ew dcenter" and ".ew view" through the
+/// plug-in's channel. The plug-in keeps that centre and scale whenever the window is moved or
+/// resized.
+///
+/// Without it, the window is framed by the ASR's WINDOWAREA alone. EuroScope opens the startup
+/// ASR while its window still has the dialog's initial size, then moves it to the profile's
+/// screen preset; the ASR's area gets widened to that initial shape and EuroScope keeps it.
+/// Moving an existing window keeps its stored area too. So each window's ASR is regenerated and
+/// reopened through fast key 1 once the window has its final size, and ".dcenter ICAO" is typed:
+/// it sets the projection centre, without which an airport far from the previous centre is
+/// drawn distorted. ".center ICAO" follows with CenterCommand.
+/// </summary>
+public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea) : ILayoutRunner
+{
+    public async Task ApplyAsync(LayoutSettings s, IReadOnlyList<string> airports, IProgress<string> progress, CancellationToken ct = default)
+    {
+        airports = Icao.Normalize(airports);
+        var names = airports.Count > 0 ? string.Join(", ", airports) : "no airports";
+        progress.Report($"Measuring {names} ...");
+        var plan = Planner.Plan(s, airports, workArea());
+        if (plan.Airports.Count > 0) progress.Report($"Common scale: {plan.Scale:N3} px/m ({1 / plan.Scale:N1} m per px), {s.Mode} layout");
+        if (!s.NoMain) progress.Report($"  main: {plan.Main.W} x {plan.Main.H} px at ({plan.Main.X},{plan.Main.Y})");
+        var profiles = ProfileFiles.WriteAirportFiles(s, plan, progress);
+        new StateStore(s.DataFolder).Update(st => st with { StripX = plan.Strip.X, StripY = plan.Strip.Y, StripW = plan.Strip.W });
+
+        var existing = new Dictionary<string, EuroScopeInstance>();
+        var toClose = new List<EuroScopeInstance>();
+        foreach (var r in instances.Find(s))
+        {
+            if (r.IsMain ? s.NoMain : !airports.Contains(r.Name) || existing.ContainsKey(r.Name)) toClose.Add(r);
+            else existing[r.Name] = r;
+        }
+        if (toClose.Count > 0)
+        {
+            progress.Report($"Closing {string.Join(", ", toClose.Select(r => r.Name))} ...");
+            await EuroScopeProcesses.StopAsync(toClose.Select(r => r.ProcessId), StopTimeout, ct);
+        }
+
+        var jobs = new List<Job>();
+        if (!s.NoMain) jobs.Add(new Job(EuroScopeInstance.MainName, ProfileFiles.WriteMainProfile(s), plan.Main, ReopenAsr: false, [], []));
+        foreach (var a in plan.Airports)
+        {
+            var (p, f) = (a.Place, a.Frame);
+            progress.Report($"  {a.Icao}: {p.W,4} x {p.H,4} px at ({p.X},{p.Y})  frame {f.WidthM:N0} x {f.HeightM:N0} m from {a.Source}");
+            var view = $".ew view {ProfileFiles.FormatView(s, f, plan.Scale)}";
+            jobs.Add(s.UsePlugin
+                // .dcenter also moves the view, so .ew view comes after it.
+                ? new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: false, [$".dcenter {a.Icao}", view], [$".ew dcenter {a.Icao}", view])
+                : new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: true, [$".dcenter {a.Icao}", .. s.CenterCommand ? [$".center {a.Icao}"] : Array.Empty<string>()], []));
+        }
+
+        // Start what is missing, then arrange each window as soon as it is ready.
+        try
+        {
+            foreach (var j in jobs)
+            {
+                if (existing.TryGetValue(j.Name, out var running))
+                {
+                    j.Process = Process.GetProcessById(running.ProcessId);
+                    continue;
+                }
+                progress.Report($"Starting {j.Name} ...");
+                j.Process = EuroScopeProcesses.Start(s, j.Profile);
+                j.Started = true;
+            }
+            var deadline = DateTime.UtcNow.AddSeconds(s.StartupTimeoutSeconds);
+            foreach (var j in jobs) await ArrangeAsync(j, deadline, progress, ct);
+
+            // Windows that finished starting up after they were placed can have shifted.
+            await Task.Delay(1000, ct);
+            foreach (var j in jobs)
+            {
+                if (EuroScopeWindow.ClientIs(j.Handle, j.Place)) continue;
+                var fixedUp = EuroScopeWindow.PlaceClient(j.Handle, j.Place);
+                progress.Report($"{(fixedUp ? "Corrected" : "Could not place")} {j.Name}");
+                if (fixedUp && j.ReopenAsr) await ReopenAsrAsync(j.Handle, ct);
+            }
+        }
+        finally
+        {
+            foreach (var j in jobs) j.Process?.Dispose();
+        }
+        progress.Report($"Layout done: {names}{(s.NoMain ? "" : " + main")}.");
+    }
+
+    public async Task StopAsync(LayoutSettings s, IProgress<string> progress, CancellationToken ct = default)
+    {
+        var running = instances.Find(s);
+        if (running.Count == 0)
+        {
+            progress.Report("No EW windows are running.");
+            return;
+        }
+        progress.Report($"Closing {string.Join(", ", running.Select(r => r.Name))} ...");
+        await EuroScopeProcesses.StopAsync(running.Select(r => r.ProcessId), StopTimeout, ct);
+        progress.Report("Closed all EW windows.");
+    }
+
+    private static async Task ArrangeAsync(Job j, DateTime deadline, IProgress<string> progress, CancellationToken ct)
+    {
+        var process = j.Process!;
+        nint h;
+        while ((h = EuroScopeWindow.Find(process.Id)) == 0)
+        {
+            if (process.HasExited) throw new LayoutException($"EuroScope for {j.Name} exited during startup.");
+            if (DateTime.UtcNow > deadline) throw new LayoutException($"Timed out waiting for the EuroScope window for {j.Name}.");
+            await Task.Delay(500, ct);
+        }
+        if (j.Started)
+        {
+            process.WaitForInputIdle(30000);
+            if (j.ChannelCommands.Count == 0) await Task.Delay(1000, ct);
+        }
+        EuroScopeWindow.PlaceClient(h, j.Place);
+        j.Handle = h;
+        if (j.ReopenAsr) await ReopenAsrAsync(h, ct, settle: 500);
+
+        var sent = j.ChannelCommands.Count > 0 && await SendThroughChannelAsync(process.Id, j.ChannelCommands, deadline, ct);
+        if (j.ChannelCommands.Count > 0 && !sent) progress.Report($"  {j.Name}: no EuroWrapper channel (plug-in from an older build); typing the commands");
+        if (!sent)
+        {
+            foreach (var c in j.Commands)
+            {
+                EuroScopeWindow.SendCommand(h, c);
+                await Task.Delay(400, ct);
+            }
+        }
+        progress.Report($"Arranged {j.Name}");
+    }
+
+    // Applies the regenerated ASR's area now that the window has its final size.
+    private static async Task ReopenAsrAsync(nint h, CancellationToken ct, int settle = 0)
+    {
+        if (settle > 0) await Task.Delay(settle, ct);
+        EuroScopeWindow.OpenFastKeyAsr(h, 1);
+        await Task.Delay(2000, ct);
+    }
+
+    /// <summary>
+    /// Waits until the plug-in in the process reports a loaded ASR, then sends the commands
+    /// through its channel. False when the process has no channel (a plug-in built before the
+    /// channel existed); throws when the plug-in rejects a command.
+    /// </summary>
+    private static async Task<bool> SendThroughChannelAsync(int pid, IReadOnlyList<string> commands, DateTime deadline, CancellationToken ct)
+    {
+        var channelDeadline = DateTime.UtcNow.AddSeconds(20);
+        nint channel;
+        while (true)
+        {
+            channel = PluginChannel.Find(pid);
+            if (channel != 0 && PluginChannel.Send(channel, ".ew ready", 2000) == ChannelReply.Ok) break;
+            if (channel == 0 && DateTime.UtcNow > channelDeadline) return false;
+            if (DateTime.UtcNow > deadline) throw new LayoutException($"Timed out waiting for the EuroWrapper plug-in in process {pid}.");
+            await Task.Delay(250, ct);
+        }
+        foreach (var c in commands)
+        {
+            var reply = PluginChannel.Send(channel, c, 5000);
+            if (reply != ChannelReply.Ok) throw new LayoutException($"EuroWrapper did not accept '{c}' (reply {reply}).");
+        }
+        return true;
+    }
+
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
+
+    private sealed record Job(string Name, string Profile, Rect Place, bool ReopenAsr, IReadOnlyList<string> Commands, IReadOnlyList<string> ChannelCommands)
+    {
+        public Process? Process { get; set; }
+        public bool Started { get; set; }
+        public nint Handle { get; set; }
+    }
+}

@@ -24,16 +24,15 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
 
 - Windows with an ultrawide monitor (the widest monitor is used).
 - EuroScope 3.2.3.2, installed in `C:\Program Files (x86)\EuroScope`.
-- PowerShell 7 (`pwsh`) is recommended. Windows PowerShell 5.1 also works.
-- The resize patcher needs the .NET 10 Desktop Runtime. If it's missing, Windows offers to download it the first time you open the patcher.
-- To build the plug-in: Visual Studio 2022 Build Tools with the C++ workload. To build the patcher: the .NET 10 SDK (`mise install` sets it up).
+- The toolbar, the command line and the resize patcher need the .NET 10 Desktop Runtime. If it's missing, Windows offers to download it the first time you open one of them.
+- To build the plug-in: Visual Studio 2022 Build Tools with the C++ workload. To build the toolbar and the patcher: the .NET 10 SDK (`mise install` sets it up).
 - Optional: [mise](https://mise.jdx.dev) for the short task commands below.
 
 ## Setup
 
 1. **Patch EuroScope once.** The patch lets EuroScope's main window take any size. Open the patcher:
 
-   ```powershell
+   ```cmd
    mise run patcher
    ```
 
@@ -45,11 +44,11 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
 
 2. **Build the plug-in.** The EuroWrapper plug-in keeps each airport window framed and lets the toolbar talk to EuroScope directly.
 
-   ```powershell
+   ```cmd
    mise run build
    ```
 
-   Without mise, run `.\plugin\build.ps1`. EuroWrapper also works without the plug-in, but framing is slower and doesn't survive resizing.
+   Without mise, run `plugin\build.cmd`. EuroWrapper also works without the plug-in, but framing is slower and doesn't survive resizing.
 
 3. **Check the defaults.** EuroWrapper starts from your EuroScope profiles. Out of the box it uses the Norwegian (ENOR) setup: the `Thor ENOR GND.prf` profile, the sector file from `Norway NC.prf`, `Norway GROUND.asr` for airports and `Norway RADAR.asr` for the main window. See [Configuration](#configuration) to change them.
 
@@ -57,11 +56,11 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
 
 Start the toolbar:
 
-```powershell
+```cmd
 mise run toolbar
 ```
 
-Or double-click `EW-Toolbar.cmd`.
+`mise run toolbar` builds `toolbar\bin\EWToolbar.exe` and opens it. After that, you can double-click the exe or pin it to the taskbar. The plug-in is copied next to it when it's built.
 
 The toolbar sits on top of the screen as a small **EW** button.
 
@@ -92,37 +91,44 @@ EuroWrapper remembers your airports and toolbar settings between sessions.
 
 ### From the command line
 
-`Start-EuroScopeLayout.ps1` does the same as Apply, without the toolbar:
+`EWLayout.exe`, next to the toolbar, does the same as Apply without the toolbar:
 
-```powershell
-.\Start-EuroScopeLayout.ps1 -Airports ENGM, ENBR, ENZV   # open or update the layout
-.\Start-EuroScopeLayout.ps1                              # use the saved airport list
-.\Start-EuroScopeLayout.ps1 -Stop                        # close every EuroWrapper window
+```cmd
+toolbar\bin\EWLayout.exe ENGM ENBR ENZV   # open or update the layout; saves the list
+toolbar\bin\EWLayout.exe                  # use the saved airport list
+toolbar\bin\EWLayout.exe --stop           # close every EuroWrapper window
+toolbar\bin\EWLayout.exe --plan ENGM ENBR # print the layout without opening anything
 ```
 
-To preview a layout without opening anything:
-
-```powershell
-mise run plan ENGM ENBR ENZV
-```
+Options: `--mode Fill|Compact`, `--no-main`, `--center`, `--no-plugin`, and `--settings <file>` (see below). `EWLayout.exe --help` lists them. `mise run layout`, `mise run stop` and `mise run plan ENGM ENBR` run the same commands.
 
 ## Configuration
 
-Pass these as parameters to `Start-EuroScopeLayout.ps1`. Run `Get-Help .\Start-EuroScopeLayout.ps1 -Full` for the complete list.
+EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDATA%\EuroScope`) if it exists. Set only what you want to change; everything else keeps its default. Paths may use variables such as `%APPDATA%`. Both the toolbar and `EWLayout.exe` accept `--settings <file>` to read another file instead.
 
-| Parameter | What it changes |
+```json
+{
+  "Profile": "%APPDATA%\\EuroScope\\Thor ENOR GND.prf",
+  "MarginMeters": 150,
+  "AirportLists": ["METAR", "DEP"]
+}
+```
+
+| Setting | What it changes |
 |---|---|
-| `-Profile` | The EuroScope profile airport windows start from. |
-| `-SectorProfile` | The profile whose sector file EuroWrapper measures airports with. |
-| `-Asr` | The ASR airport windows start from. |
-| `-MainProfile`, `-MainAsr` | The profile and ASR of the main window. |
-| `-Mode Fill` / `-Mode Compact` | How the screen is shared. |
-| `-NoMain` | Leave out the main window. |
-| `-MarginMeters` | Extra space around each airport. |
-| `-MainWidthFraction` | The main window's width in *Compact* mode, and its minimum width in *Fill* mode. |
-| `-NoPlugin` | Frame airport windows without the plug-in. |
+| `Profile` | The EuroScope profile airport windows start from. Its folder gets every generated file. |
+| `SectorProfile` | The profile whose sector file EuroWrapper measures airports with. |
+| `Asr` | The ASR airport windows start from. |
+| `MainProfile`, `MainAsr` | The profile and ASR of the main window. |
+| `Mode` | `Fill` or `Compact`: how the screen is shared. |
+| `NoMain` | `true` leaves out the main window. |
+| `MarginMeters` | Extra space around each airport. |
+| `MainWidthFraction` | The main window's width in *Compact* mode, and its minimum width in *Fill* mode (0.1 to 0.9). |
+| `AirportLists` | The lists airport windows show: EuroScope list names (such as `DEP` or `SIL`), screen panels (`METAR`, `CONTROLLERS`, `AIRCRAFT`) and plug-in list titles (such as `SECTOR LIST`). Default: `["METAR"]`. |
+| `NoPlugin` | `true` frames airport windows without the plug-in. |
+| `EuroScope`, `PluginPath` | Where `EuroScope.exe` and `EWPlugin.dll` are. |
 
-To show other lists in airport windows, change the `AirportLists` default of `New-EWSettings` in `EWLayout.psm1`. It takes EuroScope list names (such as `DEP` or `SIL`), screen panels (`METAR`, `CONTROLLERS`, `AIRCRAFT`) and plug-in list titles (such as `SECTOR LIST`).
+The window measurements (`ToolbarHeight`, `MessageAreaHeight`, `CommandBarHeight`, `ChatTabsHeight`, `MinWidth`, `MinHeight`, `Gap`, `TopReserve`, `StartupTimeoutSeconds`) are documented in `toolbar\src\EWLayout.Core\LayoutSettings.cs`. A misspelt setting is reported instead of ignored.
 
 ## How it works
 
@@ -144,15 +150,16 @@ EuroWrapper recognises its own windows by the profile they were started with. An
 | Command | What it does |
 |---|---|
 | `mise run build` | Builds the plug-in. |
+| `mise run build:toolbar` | Builds the plug-in, then `toolbar\bin\EWToolbar.exe` and `EWLayout.exe` with the plug-in next to them. |
 | `mise run build:patcher` | Builds the resize patcher into `patcher\bin\EWPatcher.exe`. |
-| `mise run test` | Runs the plug-in's and the patcher's unit tests and the layout checks in both PowerShell versions. Opens no windows. |
+| `mise run test` | Runs the plug-in's, the toolbar's and the patcher's unit tests. Opens no windows. |
 | `mise run patcher` | Opens the resize patcher. |
 | `mise run plan` | Prints a layout without opening anything. |
 | `mise run toolbar` | Starts the toolbar. |
 | `mise run layout` | Opens or updates the layout from the command line. |
 | `mise run stop` | Closes every EuroWrapper window. |
-| `mise run clean` | Removes the plug-in and patcher build output. |
+| `mise run clean` | Removes the plug-in, toolbar and patcher build output. |
 
-Versions and changelogs come from [release-please](https://github.com/googleapis/release-please): each tool (so far the patcher) is released on its own, with tags like `patcher-v1.1.0`. Write commit messages as Conventional Commits with the tool as scope, for example `feat(patcher): …` or `fix(patcher): …`. The patcher shows its version in its title bar and under the ⓘ button.
+Versions and changelogs come from [release-please](https://github.com/googleapis/release-please): each tool (the toolbar and the patcher) is released on its own, with tags like `patcher-v1.1.0`. Write commit messages as Conventional Commits with the tool as scope, for example `feat(patcher): …` or `fix(patcher): …`. The patcher shows its version in its title bar and under the ⓘ button.
 
 `AGENTS.md` collects the details that matter when you change the code: how EuroScope behaves, known pitfalls, and how to test safely next to a running session.

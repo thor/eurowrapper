@@ -8,6 +8,11 @@
       "release-type": "simple",
       "component": "patcher",
       "changelog-path": "CHANGELOG.md"
+    },
+    "toolbar": {
+      "release-type": "simple",
+      "component": "toolbar",
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }

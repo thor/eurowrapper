@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ApplicationManifest>..\app.manifest</ApplicationManifest>
+    <AssemblyTitle>EuroWrapper layout</AssemblyTitle>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EWLayout.Core\EWLayout.Core.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\Plugin.targets" />
+
+</Project>

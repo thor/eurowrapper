@@ -3,8 +3,9 @@
 #include <cstdint>
 #include <string_view>
 
-// The contract with EWLayout.psm1, which finds each EuroScope process's channel window and sends
-// it the same text as the typed ".ew" commands in a WM_COPYDATA message.
+// The contract with PluginChannel (toolbar/src/EWLayout.Core/Native.cs), which finds each
+// EuroScope process's channel window and sends it the same text as the typed ".ew" commands in a
+// WM_COPYDATA message.
 namespace ew::protocol {
 
 inline constexpr std::wstring_view windowClass = L"EuroWrapperChannel";

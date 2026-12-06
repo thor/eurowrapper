@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>..\app.manifest</ApplicationManifest>
+    <AssemblyTitle>EuroWrapper toolbar</AssemblyTitle>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!--
+      Framework-dependent single file. Without the .NET 10 Desktop Runtime, the apphost of a GUI
+      app asks whether to download it and opens the right page, so the app needs no code for that.
+    -->
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EWLayout.Core\EWLayout.Core.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\Plugin.targets" />
+
+</Project>
