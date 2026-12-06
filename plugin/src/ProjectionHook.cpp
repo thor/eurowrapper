@@ -11,7 +11,8 @@ namespace ew {
 
 namespace {
 
-// EuroScope 3.2.3.2. Reverse-engineering notes (RVAs; the image prefers base 0x400000):
+// EuroScope 3.2.3.2; docs/EuroScope.md has the whole picture. Reverse-engineering notes (RVAs; the
+// image prefers base 0x400000):
 //   CEuroScopeCoord { double lon @0; double lat @8; bool valid @0x10 }, CChxCoord { double x, y } in NM.
 //   0x40700 CEuroScopeCoord::GetAsChxCoord: x = (lon - refLon) * kx, y = (lat - refLat) * ky.
 //   0x40940 CEuroScopeCoord::LoadFromScreenCoord: the inverse.

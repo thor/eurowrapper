@@ -124,6 +124,21 @@ public sealed class ProfileFilesTests : IDisposable
         Assert.DoesNotContain("PLUGIN:EuroWrapper:View:old", asr);
         Assert.Contains("PLUGIN:EuroWrapper:Dcenter:TEST", asr);
         Assert.Matches(@"^PLUGIN:EuroWrapper:View:[\d.]+ [\d.]+ [\d.]+ 0 40$", Assert.Single(asr, l => l.StartsWith("PLUGIN:EuroWrapper:View:", StringComparison.Ordinal)));
+        Assert.DoesNotContain(asr, l => l.StartsWith("PLUGIN:EuroWrapper:Projection:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void StereographicAsrAsksThePluginForIt()
+    {
+        WriteTest(_box.Settings with { Stereographic = true });
+        Assert.Contains("PLUGIN:EuroWrapper:Projection:stereo", _box.Read(@"ASR\EW\EW TEST GROUND.asr"));
+    }
+
+    [Fact]
+    public void ProjectionCommandFollowsTheOption()
+    {
+        Assert.Equal(".ew projection stereo", LayoutRunner.ProjectionCommand(_box.Settings with { Stereographic = true }));
+        Assert.Equal(".ew projection flat", LayoutRunner.ProjectionCommand(_box.Settings));
     }
 
     [Fact]
@@ -151,6 +166,18 @@ public sealed class ProfileFilesTests : IDisposable
         var prf = Latin1.ReadAllLines(ProfileFiles.WriteMainProfile(_box.Settings));
         Assert.Equal(@"RecentFiles	Recent1	\ASR\Radar.asr", Assert.Single(prf, l => l.StartsWith("RecentFiles\tRecent1\t", StringComparison.Ordinal)));
         Assert.Equal(_box.File("EW main.prf"), ProfileFiles.WriteMainProfile(_box.Settings));
+    }
+
+    [Fact]
+    public void MainProfileLoadsThePluginToSwitchItsProjection()
+    {
+        var prf = Latin1.ReadAllLines(ProfileFiles.WriteMainProfile(_box.Settings));
+        Assert.Contains(@"Plugins	Plugin1	\EW\EWPlugin.dll", prf);
+        Assert.Contains("Plugins\tPlugin1Display0\tStandard ES radar screen", prf);
+        Assert.Equal([1, 2, 3], File.ReadAllBytes(_box.File(@"EW\EWPlugin.dll")));
+
+        var without = Latin1.ReadAllLines(ProfileFiles.WriteMainProfile(_box.Settings with { NoPlugin = true }));
+        Assert.DoesNotContain(without, l => l.Contains("EWPlugin", StringComparison.Ordinal));
     }
 
     [Fact]

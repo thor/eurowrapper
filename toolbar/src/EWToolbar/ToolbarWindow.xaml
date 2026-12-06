@@ -99,6 +99,8 @@
                     <MenuItem Header="Main window" IsCheckable="True" IsChecked="{Binding StartMain}" />
                     <MenuItem Header="Centre on reference point (.center)" IsCheckable="True" IsChecked="{Binding CenterCommand}" />
                     <MenuItem Header="Fill screen (main window takes spare width)" IsCheckable="True" IsChecked="{Binding Fill}" />
+                    <MenuItem Header="Globe-correct map (stereographic)" IsCheckable="True" IsChecked="{Binding Stereographic}"
+                              ToolTip="Headings, angles and range rings drawn true across the whole map, in every EW window. Needs the EuroWrapper plug-in." />
                     <Separator />
                     <MenuItem Header="Dock above main window" Click="Dock_Click" />
                     <MenuItem Header="Exit toolbar (windows stay open)" Click="Exit_Click" />

@@ -76,6 +76,12 @@ public sealed record LayoutSettings
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>>> AirportSettings { get; init; } = DefaultAirportSettings;
     public bool NoPlugin { get; init; }
+    /// <summary>
+    /// Every EW window, the main one included, draws with a stereographic projection instead of
+    /// EuroScope's flat one, so headings, angles and range rings are true across the whole map.
+    /// Needs the plug-in, which redirects EuroScope's projection (docs/EuroScope.md).
+    /// </summary>
+    public bool Stereographic { get; init; }
 
     // Every chat handler's display level (General settings, "Chat handlers display levels").
     private static readonly string[] MessageLevels =

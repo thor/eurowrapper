@@ -21,7 +21,7 @@ public interface ILayoutRunner
 /// With the EuroWrapper plug-in, each airport's ASR carries its projection centre and view, so
 /// a new window comes up framed; running windows get ".ew dcenter" and ".ew view" through the
 /// plug-in's channel. The plug-in keeps that centre and scale whenever the window is moved or
-/// resized.
+/// resized. Every window, the main one included, gets ".ew projection stereo|flat" too.
 ///
 /// Without it, the window is framed by the ASR's WINDOWAREA alone. EuroScope opens the startup
 /// ASR while its window still has the dialog's initial size, then moves it to the profile's
@@ -57,8 +57,10 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
             await EuroScopeProcesses.StopAsync(toClose.Select(r => r.ProcessId), StopTimeout, ct);
         }
 
+        // Sent to running windows too, so the option takes effect on Apply without restarting them.
+        string[] projection = s.UsePlugin ? [ProjectionCommand(s)] : [];
         var jobs = new List<Job>();
-        if (!s.NoMain) jobs.Add(new Job(EuroScopeInstance.MainName, ProfileFiles.WriteMainProfile(s), plan.Main, ReopenAsr: false, [], []));
+        if (!s.NoMain) jobs.Add(new Job(EuroScopeInstance.MainName, ProfileFiles.WriteMainProfile(s), plan.Main, ReopenAsr: false, [], projection));
         foreach (var a in plan.Airports)
         {
             var (p, f) = (a.Place, a.Frame);
@@ -66,7 +68,7 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
             var view = $".ew view {ProfileFiles.FormatView(s, f, plan.Scale)}";
             jobs.Add(s.UsePlugin
                 // .dcenter also moves the view, so .ew view comes after it.
-                ? new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: false, [$".dcenter {a.Icao}", view], [$".ew dcenter {a.Icao}", view])
+                ? new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: false, [$".dcenter {a.Icao}", view], [.. projection, $".ew dcenter {a.Icao}", view])
                 : new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: true, [$".dcenter {a.Icao}", .. s.CenterCommand ? [$".center {a.Icao}"] : Array.Empty<string>()], []));
         }
 
@@ -136,8 +138,9 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
         j.Handle = h;
         if (j.ReopenAsr) await ReopenAsrAsync(h, ct, settle: 500);
 
-        var sent = j.ChannelCommands.Count > 0 && await SendThroughChannelAsync(process.Id, j.ChannelCommands, deadline, ct);
-        if (j.ChannelCommands.Count > 0 && !sent) progress.Report($"  {j.Name}: no EuroWrapper channel (plug-in from an older build); typing the commands");
+        var sent = j.ChannelCommands.Count > 0 && await SendThroughChannelAsync(j, deadline, progress, ct);
+        if (j.ChannelCommands.Count > 0 && !sent)
+            progress.Report($"  {j.Name}: no EuroWrapper plug-in in this window (started by an older EW){(j.Commands.Count > 0 ? "; typing the commands" : "; close it and Apply for its options")}");
         if (!sent)
         {
             foreach (var c in j.Commands)
@@ -157,14 +160,20 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
         await Task.Delay(2000, ct);
     }
 
+    public static string ProjectionCommand(LayoutSettings s) => $".ew projection {(s.Stereographic ? "stereo" : "flat")}";
+
     /// <summary>
     /// Waits until the plug-in in the process reports a loaded ASR, then sends the commands
-    /// through its channel. False when the process has no channel (a plug-in built before the
-    /// channel existed); throws when the plug-in rejects a command.
+    /// through its channel. False when the process has no channel (no plug-in, or one built before
+    /// the channel existed); throws when the plug-in rejects a command. A projection it can't
+    /// switch to (a plug-in older than the command, or a EuroScope build the hook doesn't know)
+    /// leaves the window flat with a warning.
     /// </summary>
-    private static async Task<bool> SendThroughChannelAsync(int pid, IReadOnlyList<string> commands, DateTime deadline, CancellationToken ct)
+    private static async Task<bool> SendThroughChannelAsync(Job j, DateTime deadline, IProgress<string> progress, CancellationToken ct)
     {
-        var channelDeadline = DateTime.UtcNow.AddSeconds(20);
+        var pid = j.Process!.Id;
+        // A window that was already running has its channel by now, or never will.
+        var channelDeadline = DateTime.UtcNow.AddSeconds(j.Started ? 20 : 0);
         nint channel;
         while (true)
         {
@@ -174,10 +183,18 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
             if (DateTime.UtcNow > deadline) throw new LayoutException($"Timed out waiting for the EuroWrapper plug-in in process {pid}.");
             await Task.Delay(250, ct);
         }
-        foreach (var c in commands)
+        foreach (var c in j.ChannelCommands)
         {
             var reply = PluginChannel.Send(channel, c, 5000);
-            if (reply != ChannelReply.Ok) throw new LayoutException($"EuroWrapper did not accept '{c}' (reply {reply}).");
+            if (reply == ChannelReply.Ok) continue;
+            if (c.StartsWith(".ew projection ", StringComparison.Ordinal) && reply is ChannelReply.Invalid or ChannelReply.Unsupported)
+            {
+                progress.Report(reply == ChannelReply.Unsupported
+                    ? $"  {j.Name}: this EuroScope build can't use the stereographic map; it stays flat"
+                    : $"  {j.Name}: its plug-in predates the stereographic map; close the window and Apply");
+                continue;
+            }
+            throw new LayoutException($"EuroWrapper did not accept '{c}' (reply {reply}).");
         }
         return true;
     }

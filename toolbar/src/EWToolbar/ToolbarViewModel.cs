@@ -71,6 +71,7 @@ public sealed partial class ToolbarViewModel : ObservableObject
         StartMain = state.StartMain ?? true;
         CenterCommand = state.CenterCommand ?? false;
         Fill = state.LayoutMode != LayoutMode.Compact;
+        Stereographic = state.Stereographic ?? settings.Stereographic;
         Expanded = state.Expanded ?? false;
         _running = Find();
         _wanted = [.. _list.Load() ?? [.. _running.Where(r => r != EuroScopeInstance.MainName).Order(StringComparer.Ordinal)]];
@@ -132,11 +133,15 @@ public sealed partial class ToolbarViewModel : ObservableObject
     [ObservableProperty]
     public partial bool Fill { get; set; }
 
+    [ObservableProperty]
+    public partial bool Stereographic { get; set; }
+
     public LayoutSettings Settings => _base with
     {
         NoMain = !StartMain,
         CenterCommand = CenterCommand,
         Mode = Fill ? LayoutMode.Fill : LayoutMode.Compact,
+        Stereographic = Stereographic,
     };
 
     partial void OnExpandedChanged(bool value)
@@ -164,6 +169,13 @@ public sealed partial class ToolbarViewModel : ObservableObject
         if (!_loaded) return;
         _state.Update(s => s with { LayoutMode = value ? LayoutMode.Fill : LayoutMode.Compact });
         SetStatus($"Layout {(value ? "fills the screen" : "compact")}. Press Apply.");
+    }
+
+    partial void OnStereographicChanged(bool value)
+    {
+        if (!_loaded) return;
+        _state.Update(s => s with { Stereographic = value });
+        SetStatus($"Map {(value ? "globe-correct (stereographic)" : "flat, as EuroScope draws it")}. Press Apply.");
     }
 
     [RelayCommand]
