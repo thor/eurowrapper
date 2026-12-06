@@ -34,6 +34,20 @@ public class EuroScopeImageTests
     }
 
     [Fact]
+    public void FileFromTheEarlierBorderlessPatchIsRepairable()
+    {
+        // Before the WM_NCACTIVATE redraw lock the section was 0x200 bytes and the pre-hook passed
+        // WM_NCACTIVATE straight on to the WindowProc hook.
+        var original = RealImage.Require();
+        var earlier = EuroScopeImage.Apply(original, PatchMode.Borderless)[..(PatchSites.OriginalSize + 0x200)];
+        Convert.FromHexString("2E657372737A00000002000000D03800000200000098370000000000000000000000000020000060").CopyTo(earlier, 0x2D8);
+        Convert.FromHexString("E9191DDDFF").CopyTo(earlier, PatchSites.OriginalSize + 0x12);
+
+        Assert.Equal(ImageState.Modified, EuroScopeImage.Detect(earlier));
+        Assert.Equal(original, EuroScopeImage.ToOriginal(earlier));
+    }
+
+    [Fact]
     public void PartlyPatchedFileIsModified()
     {
         var bytes = EuroScopeImage.Apply(RealImage.Require(), PatchMode.Borderless);
