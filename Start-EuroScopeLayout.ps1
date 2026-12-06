@@ -52,7 +52,7 @@
   start time recorded in "EW state.json" when this layout started it. Other EuroScope
   processes are never moved or closed.
 
-  Use with the resize patch (Patch-EuroScopeResize.ps1). Without it, EuroScope's toolbar
+  Use with the resize patch (patcher\, EWPatcher.exe). Without it, EuroScope's toolbar
   does not follow the window width.
 
   Generated files (prefix "EW" for EuroWrapper):

@@ -1,6 +1,6 @@
 # EuroWrapper (EW)
 
-Lays out one EuroScope 3.2.3.2 window per airport around a main window on the user's 3440×1440 ultrawide, at one common scale (px per metre). Pieces: `EWLayout.psm1` (engine), `Start-EuroScopeLayout.ps1` (CLI), `EW-Toolbar.ps1` (WinForms toolbar), `plugin/` (C++ EuroScope plug-in), `Patch-EuroScopeResize.ps1` (patches `EuroScope.exe` so its window resizes; the user applies it). Tasks: `mise tasks`.
+Lays out one EuroScope 3.2.3.2 window per airport around a main window on the user's 3440×1440 ultrawide, at one common scale (px per metre). Pieces: `EWLayout.psm1` (engine), `Start-EuroScopeLayout.ps1` (CLI), `EW-Toolbar.ps1` (WinForms toolbar), `plugin/` (C++ EuroScope plug-in), `patcher/` (C# WPF app, `EWPatcher.exe`, that patches `EuroScope.exe` so its window resizes; the user applies it). Tasks: `mise tasks`. Each tool lives in its own top-level folder with its own build; new tools get one too.
 
 ## The user's EuroScope session is live
 
@@ -10,7 +10,7 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 - Ask before every live test that opens EuroScope windows; an approval covers that one test.
 - Prefer offline checks: `mise run test` starts nothing and writes nothing under `%APPDATA%` (it uses a sandbox copy of the profile folder). `mise run stop` closes the user's EW windows too.
 - Drive the engine through the module (`Invoke-EWLayout`) in live tests: `Start-EuroScopeLayout.ps1 -Airports` overwrites the user's `EW airports.txt`.
-- Leave `EuroScope.exe` as it is; the user applies the patch from an elevated shell.
+- Leave `EuroScope.exe` as it is; the user applies the patch with `EWPatcher.exe`. Patcher tests and checks read it and write only temp copies (`EWPatcher.exe --apply <mode> --path <copy>` runs headless without UAC; it exits 2 while any EuroScope runs, as during the user's session).
 
 ## Live-test techniques
 
@@ -37,13 +37,14 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 - Lists: EuroScope's own (SIL, SEL, DEP, ARR, FP, CONFLICT, PILOTING) have `m_Visible`/`m_X`/`m_Y` per section in the files the profile's `Settingsfile<LIST>` lines name; plug-in lists (TopSky's SECTOR LIST etc.) are `<plug-in>:ACList/<title>/m_Visible` lines in `SettingsfilePLUGINS`; the METAR, controller and aircraft panels are flags in `SettingsfileSCREEN`. The SDK cannot show or hide them, so EW windows get edited copies (`Write-EWListSettings`).
 - The SDK has no call for `.dcenter` or any EuroScope command: the plug-in types into its own command line (`CommandLine.cpp`).
 - `SetDisplayArea` makes the view cover the given area, growing it to the view's aspect; an area computed with the radar area's exact aspect therefore maps one-to-one.
-- Without the plug-in, the startup ASR's area is widened to the dialog's initial shape and kept, so the layout reopens the ASR through fast key 1 (`F1`, then `WM_CHAR '1'`) after sizing the window. Reverse-engineering notes (addresses, fast-key path, `.dcenter`) live in the comments of both `.ps1` scripts.
+- Without the plug-in, the startup ASR's area is widened to the dialog's initial shape and kept, so the layout reopens the ASR through fast key 1 (`F1`, then `WM_CHAR '1'`) after sizing the window. Reverse-engineering notes (addresses, fast-key path, `.dcenter`) live in the comments of `Start-EuroScopeLayout.ps1`, and the resize patch's in `patcher/src/EWPatcher.Core/PatchSites.cs`.
 - A window's border can still change after the first move during startup; `PlaceClient` re-measures and the layout re-checks every window at the end.
 - EW windows are recognised by command line: `EuroScope.exe "<profile folder>\EW <ICAO>.prf"`, and `EW main.prf` for the main window (a copy of the main profile opening `MainAsr`, `Norway RADAR.asr`). Main windows started by older versions used the unchanged profile and are matched by the PID and start time in `EW state.json`.
 
 ## Code style
 
 - C++: latest standard MSVC offers (`/std:c++latest`) under `/W4 /WX /permissive-`; strong unit types (`Units.h`), `std::variant` and `std::expected` (monadic `and_then`/`transform`) over flags and error codes; the SDK requires a screen to `delete this` in `OnAsrContentToBeClosed`, the only manual ownership; SDK-free core (`Geo`, `Command`) with unit tests in `plugin/tests`, thin SDK adapters. Comments say why, never what.
+- C#: .NET 10, latest C#, nullable and warnings as errors (`patcher/Directory.Build.props`); UI-free core (`EWPatcher.Core`) with xUnit v3 tests, thin WPF app using the Fluent theme's resource keys (`DynamicResource`). WPF leaves `System.IO` out of implicit usings. `patcher/nuget.config` supplies nuget.org because the user's global NuGet config has no sources.
 - Every generated file and folder is prefixed `EW`.
 
 ## Git

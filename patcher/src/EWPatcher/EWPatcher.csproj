@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyTitle>EuroScope resize patch</AssemblyTitle>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!--
+      Framework-dependent single file. Without the .NET 10 Desktop Runtime, the apphost of a GUI
+      app asks whether to download it and opens the right page, so the app needs no code for that.
+    -->
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EWPatcher.Core\EWPatcher.Core.csproj" />
+  </ItemGroup>
+
+</Project>

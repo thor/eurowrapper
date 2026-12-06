@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EWPatcher.Core/EWPatcher.Core.csproj" />
+    <Project Path="src/EWPatcher/EWPatcher.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EWPatcher.Tests/EWPatcher.Tests.csproj" />
+  </Folder>
+</Solution>

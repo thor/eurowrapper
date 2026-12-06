@@ -25,18 +25,24 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
 - Windows with an ultrawide monitor (the widest monitor is used).
 - EuroScope 3.2.3.2, installed in `C:\Program Files (x86)\EuroScope`.
 - PowerShell 7 (`pwsh`) is recommended. Windows PowerShell 5.1 also works.
-- To build the plug-in: Visual Studio 2022 Build Tools with the C++ workload.
+- The resize patcher needs the .NET 10 Desktop Runtime. If it's missing, Windows offers to download it the first time you open the patcher.
+- To build the plug-in: Visual Studio 2022 Build Tools with the C++ workload. To build the patcher: the .NET 10 SDK (`mise install` sets it up).
 - Optional: [mise](https://mise.jdx.dev) for the short task commands below.
 
 ## Setup
 
-1. **Patch EuroScope once.** The patch lets EuroScope's main window take any size. Close EuroScope, open PowerShell as administrator, and run:
+1. **Patch EuroScope once.** The patch lets EuroScope's main window take any size. Open the patcher:
 
    ```powershell
-   .\Patch-EuroScopeResize.ps1
+   mise run patcher
    ```
 
-   The patch checks that it is changing the original 3.2.3.2 file. `-Mode Restore` puts the original back.
+   Or run `patcher\bin\EWPatcher.exe` once `mise run build:patcher` has built it. The patcher shows whether `EuroScope.exe` is patched. Close EuroScope, pick a window style and press Apply, then approve the Windows administrator prompt.
+   - **Borderless** (recommended): no Windows title bar. You drag the window by EuroScope's own title bar.
+   - **Framed**: the standard Windows title bar.
+   - **Original**: removes the patch.
+
+   The patcher only changes the original 3.2.3.2 file, or one it patched itself. The first time it patches, it keeps the original as `EuroScope.exe.orig`.
 
 2. **Build the plug-in.** The EuroWrapper plug-in keeps each airport window framed and lets the toolbar talk to EuroScope directly.
 
@@ -139,11 +145,13 @@ EuroWrapper recognises its own windows by the profile they were started with. An
 | Command | What it does |
 |---|---|
 | `mise run build` | Builds the plug-in. |
-| `mise run test` | Runs the plug-in's unit tests and the layout checks in both PowerShell versions. Opens no windows. |
+| `mise run build:patcher` | Builds the resize patcher into `patcher\bin\EWPatcher.exe`. |
+| `mise run test` | Runs the plug-in's and the patcher's unit tests and the layout checks in both PowerShell versions. Opens no windows. |
+| `mise run patcher` | Opens the resize patcher. |
 | `mise run plan` | Prints a layout without opening anything. |
 | `mise run toolbar` | Starts the toolbar. |
 | `mise run layout` | Opens or updates the layout from the command line. |
 | `mise run stop` | Closes every EuroWrapper window. |
-| `mise run clean` | Removes the plug-in build output. |
+| `mise run clean` | Removes the plug-in and patcher build output. |
 
 `AGENTS.md` collects the details that matter when you change the code: how EuroScope behaves, known pitfalls, and how to test safely next to a running session.

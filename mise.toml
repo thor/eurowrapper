@@ -1,11 +1,19 @@
 # EuroWrapper tasks: `mise tasks` lists them, `mise run <task> [args]` runs one.
 # Nothing here needs administrator rights. Tasks that open EuroScope windows say so.
 
+[tools]
+dotnet = "10"
+
 [tasks.build]
 description = "Build the EuroScope plug-in (plugin/bin/EWPlugin.dll)"
 run = "pwsh -NoProfile -File plugin/build.ps1 -Target Plugin"
 sources = ["plugin/src/**/*", "plugin/build.ps1"]
 outputs = ["plugin/bin/EWPlugin.dll"]
+
+[tasks."build:patcher"]
+description = "Build the resize patcher (patcher/bin/EWPatcher.exe)"
+dir = "patcher"
+run = "dotnet publish src/EWPatcher -c Release -o bin --nologo"
 
 [tasks."test:plugin"]
 description = "Build and run the plug-in's unit tests"
@@ -19,9 +27,14 @@ run = [
     "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Test-EWLayout.ps1",
 ]
 
+[tasks."test:patcher"]
+description = "Resize patcher unit tests (reads EuroScope.exe; writes only temp copies)"
+dir = "patcher"
+run = "dotnet test --no-progress"
+
 [tasks.test]
 description = "All tests"
-depends = ["test:plugin", "test:layout"]
+depends = ["test:plugin", "test:layout", "test:patcher"]
 
 [tasks.plan]
 description = "Print the layout for airports without opening anything, e.g. `mise run plan ENGM ENBR -Mode Compact`"
@@ -31,6 +44,11 @@ run = "pwsh -NoProfile -File tools/Show-EWPlan.ps1"
 description = "Start the EW toolbar (opens EuroScope windows when you press Apply)"
 depends = ["build"]
 run = "pwsh -NoProfile -File EW-Toolbar.ps1"
+
+[tasks.patcher]
+description = "Open the resize patcher (changes EuroScope.exe only when you press Apply, after a UAC prompt)"
+depends = ["build:patcher"]
+run = "pwsh -NoProfile -Command \"Start-Process patcher/bin/EWPatcher.exe\""
 
 [tasks.layout]
 description = "OPENS EUROSCOPE WINDOWS: lay out airports, e.g. `mise run layout -Airports ENGM,ENBR` (no args: saved list)"
@@ -42,5 +60,5 @@ description = "Close every EW EuroScope window (only windows EW started)"
 run = "pwsh -NoProfile -File Start-EuroScopeLayout.ps1 -Stop"
 
 [tasks.clean]
-description = "Remove plug-in build output"
-run = "pwsh -NoProfile -Command \"Remove-Item -Recurse -Force -ErrorAction SilentlyContinue plugin/bin, plugin/obj\""
+description = "Remove plug-in and patcher build output"
+run = "pwsh -NoProfile -Command \"Remove-Item -Recurse -Force -ErrorAction SilentlyContinue plugin/bin, plugin/obj, patcher/bin, patcher/artifacts\""
