@@ -127,7 +127,7 @@ EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDA
 |---|---|
 | `Profile` | The EuroScope profile airport windows start from. Its folder gets every generated file. |
 | `SectorProfile` | The profile whose sector file EuroWrapper measures airports with. |
-| `Asr` | The ASR airport windows start from. |
+| `Asr` | The ASR airport windows start from. An airport with its own `<ICAO> GROUND.asr` (or `<ICAO> GND.asr`) in the same folder starts from that one instead, with its display type, plug-in settings and visible items. EuroWrapper sets its frame, keeps it north-up and uses the profile's sector file. |
 | `MainProfile`, `MainAsr` | The profile and ASR of the main window. |
 | `Mode` | `Fill` or `Compact`: how the screen is shared. |
 | `NoMain` | `true` leaves out the main window. |

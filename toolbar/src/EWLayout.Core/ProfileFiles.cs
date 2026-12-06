@@ -12,10 +12,11 @@ public static partial class ProfileFiles
     private const string Prefix = "EW";
 
     /// <summary>
-    /// Writes "EW &lt;ICAO&gt;.prf" and "EW\EW &lt;ICAO&gt; GROUND.asr" for each planned airport: the
-    /// ASR's WINDOWAREA frames the airport at the plan's scale, and the profile opens that ASR at
-    /// startup (RecentFiles/Recent1) and on fast key 1. The profile uses copies of the settings files
-    /// with AirportLists and AirportSettings applied. Returns each airport's profile path.
+    /// Writes "EW &lt;ICAO&gt;.prf" and "EW\EW &lt;ICAO&gt; GROUND.asr" for each planned airport: a copy
+    /// of the airport's own ASR (<see cref="AirportAsr"/>) whose WINDOWAREA frames the airport at the
+    /// plan's scale, and a profile that opens that ASR at startup (RecentFiles/Recent1) and on fast
+    /// key 1. The profile uses copies of the settings files with AirportLists and AirportSettings
+    /// applied. Returns each airport's profile path.
     /// </summary>
     public static IReadOnlyDictionary<string, string> WriteAirportFiles(LayoutSettings s, LayoutPlan plan, IProgress<string> progress)
     {
@@ -23,9 +24,8 @@ public static partial class ProfileFiles
         if (plan.Airports.Count == 0) return result;
         var asrDir = Path.Combine(Path.GetDirectoryName(s.Asr)!, Prefix);
         Directory.CreateDirectory(asrDir);
-        var asrLines = Latin1.ReadAllLines(s.Asr);
         var profileLines = Latin1.ReadAllLines(s.Profile);
-        var pluginLines = s.UsePlugin ? PluginLines(s, InstallPlugin(s, progress), asrLines, profileLines) : [];
+        var plugin = s.UsePlugin ? InstallPlugin(s, progress) : null;
         var settingsByCopy = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var a in plan.Airports)
@@ -39,9 +39,8 @@ public static partial class ProfileFiles
             var windowArea = "WINDOWAREA:" + string.Join(':', new[] { area.MinLat, area.MinLon, area.MaxLat, area.MaxLon }
                 .Select(v => v.ToString("F6", CultureInfo.InvariantCulture)));
             var asrFile = Path.Combine(asrDir, $"{Prefix} {a.Icao} GROUND.asr");
-            var lines = asrLines.Select(l => l.StartsWith("WINDOWAREA:", StringComparison.OrdinalIgnoreCase) ? windowArea : l)
-                                .Where(l => !l.StartsWith("PLUGIN:EuroWrapper:", StringComparison.OrdinalIgnoreCase))
-                                .ToList();
+            var asrLines = Latin1.ReadAllLines(AirportAsr(s, a.Icao));
+            var lines = Framed(asrLines, windowArea).ToList();
             if (s.UsePlugin)
             {
                 // Read by the plug-in when the ASR loads, so a new window comes up framed without commands.
@@ -58,10 +57,47 @@ public static partial class ProfileFiles
                 .. settingsLines,
                 $"RecentFiles\tRecent1\t{rel}",
                 $"ASRFastKeys\t1\t{rel}",
-                .. pluginLines]);
+                .. plugin is null ? [] : PluginLines(s, plugin, asrLines, profileLines)]);
             result[a.Icao] = prf;
         }
         return result;
+    }
+
+    /// <summary>
+    /// The ASR an airport window starts from: the user's own "&lt;ICAO&gt; GROUND.asr" or
+    /// "&lt;ICAO&gt; GND.asr" beside <see cref="LayoutSettings.Asr"/>, else Asr itself.
+    /// </summary>
+    public static string AirportAsr(LayoutSettings s, string icao)
+    {
+        var dir = Path.GetDirectoryName(s.Asr)!;
+        return GroundAsrKinds.Select(kind => Path.Combine(dir, $"{icao.ToUpperInvariant()} {kind}.asr"))
+                             .FirstOrDefault(File.Exists) ?? s.Asr;
+    }
+
+    private static readonly string[] GroundAsrKinds = ["GROUND", "GND"];
+
+    /// <summary>
+    /// The ASR's lines with EW's frame, less what would undo it: the sector file is the profile's,
+    /// which EW measured the airport in (a saved ASR names the one it was saved with, often since
+    /// replaced), and the display is north-up, as the layout packs it.
+    /// </summary>
+    private static IEnumerable<string> Framed(string[] lines, string windowArea)
+    {
+        var framed = false;
+        foreach (var l in lines)
+        {
+            if (l.StartsWith("PLUGIN:EuroWrapper:", StringComparison.OrdinalIgnoreCase)) continue;
+            if (l.StartsWith("WINDOWAREA:", StringComparison.OrdinalIgnoreCase))
+            {
+                framed = true;
+                yield return windowArea;
+            }
+            else if (l.StartsWith("SECTORFILE:", StringComparison.OrdinalIgnoreCase)) yield return "SECTORFILE:";
+            else if (l.StartsWith("SECTORTITLE:", StringComparison.OrdinalIgnoreCase)) yield return "SECTORTITLE:";
+            else if (l.StartsWith("DisplayRotation:", StringComparison.OrdinalIgnoreCase)) yield return "DisplayRotation:0.00000";
+            else yield return l;
+        }
+        if (!framed) yield return windowArea;
     }
 
     /// <summary>

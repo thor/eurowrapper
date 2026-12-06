@@ -128,6 +128,31 @@ public sealed class ProfileFilesTests : IDisposable
     }
 
     [Fact]
+    public void AnAirportsOwnGroundAsrIsTheBasis()
+    {
+        _box.Write(@"ASR\TEST GROUND.asr",
+            "DisplayTypeName:Ground Radar display", @"SECTORFILE:C:\Old\old.sct", "SECTORTITLE:old.sct",
+            "DisplayRotation:344.40000", "WINDOWAREA:1:2:3:4", "PLUGIN:Ground Radar plugin:GroundMode:TEST");
+        _box.Write(@"ASR\TWO GND.asr", "DisplayTypeName:Standard ES radar screen", "PLUGIN:Ground Radar plugin:GroundMode:TWO");
+        var plan = Planner.Plan(_box.Settings, ["TEST", "TWO", "THREE"], Sandbox.WorkArea);
+        var files = ProfileFiles.WriteAirportFiles(_box.Settings, plan, _progress);
+
+        var test = _box.Read(@"ASR\EW\EW TEST GROUND.asr");
+        Assert.Equal(["DisplayTypeName:Ground Radar display", "SECTORFILE:", "SECTORTITLE:", "DisplayRotation:0.00000"], test[..4]);
+        Assert.Matches(@"^WINDOWAREA:[\d.]+:[\d.]+:[\d.]+:[\d.]+$", test[4]);
+        Assert.Contains("PLUGIN:Ground Radar plugin:GroundMode:TEST", test);
+        Assert.Contains("Plugins\tPlugin1Display0\tGround Radar display", Latin1.ReadAllLines(files["TEST"]));
+
+        var two = _box.Read(@"ASR\EW\EW TWO GROUND.asr");
+        Assert.Contains("PLUGIN:Ground Radar plugin:GroundMode:TWO", two);
+        Assert.Single(two, l => l.StartsWith("WINDOWAREA:", StringComparison.Ordinal));   // added: the ASR has none
+
+        Assert.Equal("DisplayTypeName:Standard ES radar screen", _box.Read(@"ASR\EW\EW THREE GROUND.asr")[0]);
+        Assert.Equal(_box.File(@"ASR\Ground.asr"), ProfileFiles.AirportAsr(_box.Settings, "three"));
+        Assert.Equal(_box.File(@"ASR\TEST GROUND.asr"), ProfileFiles.AirportAsr(_box.Settings, "test"));
+    }
+
+    [Fact]
     public void StereographicAsrAsksThePluginForIt()
     {
         WriteTest(_box.Settings with { Stereographic = true });
