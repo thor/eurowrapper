@@ -33,17 +33,31 @@ BOOL CALLBACK findCommandEdit(HWND window, LPARAM state) {
     return search.edit ? FALSE : TRUE;
 }
 
+HWND commandEdit() {
+    Search search{.processId = GetCurrentProcessId(), .edit = nullptr};
+    EnumWindows(&findCommandEdit, reinterpret_cast<LPARAM>(&search));
+    return search.edit;
+}
+
 }  // namespace
 
 bool typeCommand(std::string_view command) {
-    Search search{.processId = GetCurrentProcessId(), .edit = nullptr};
-    EnumWindows(&findCommandEdit, reinterpret_cast<LPARAM>(&search));
-    if (!search.edit) return false;
+    const HWND edit = commandEdit();
+    if (!edit) return false;
 
     const std::string text{command};
-    SendMessageA(search.edit, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(text.c_str()));
-    PostMessageA(search.edit, WM_KEYDOWN, VK_RETURN, 0x001C0001);
-    PostMessageA(search.edit, WM_KEYUP, VK_RETURN, static_cast<LPARAM>(0xC01C0001));
+    SendMessageA(edit, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(text.c_str()));
+    PostMessageA(edit, WM_KEYDOWN, VK_RETURN, 0x001C0001);
+    PostMessageA(edit, WM_KEYUP, VK_RETURN, static_cast<LPARAM>(0xC01C0001));
+    return true;
+}
+
+bool pressEscape() {
+    const HWND edit = commandEdit();
+    if (!edit) return false;
+
+    PostMessageA(edit, WM_KEYDOWN, VK_ESCAPE, 0x00010001);
+    PostMessageA(edit, WM_KEYUP, VK_ESCAPE, static_cast<LPARAM>(0xC0010001));
     return true;
 }
 

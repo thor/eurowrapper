@@ -1,6 +1,7 @@
 #include "Plugin.h"
 
 #include "Command.h"
+#include "CommandLine.h"
 #include "Screen.h"
 
 #include <algorithm>
@@ -32,6 +33,10 @@ protocol::Reply Plugin::onChannelMessage(std::string_view text) {
     if (!*parsed) return Reply::Invalid;
     // An EW window has one radar screen; the latest is the one its ASR opened.
     return screens_.empty() ? Reply::NotReady : screens_.back()->execute(**parsed);
+}
+
+void Plugin::collapseStartupChat() {
+    if (!startupChatCollapsed_) startupChatCollapsed_ = pressEscape();
 }
 
 void Plugin::report(EuroScopePlugIn::CPlugIn& plugin, std::string_view message) {

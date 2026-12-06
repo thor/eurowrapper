@@ -133,6 +133,8 @@ void Screen::OnRefresh(HDC, int phase) {
         keptArea_.reset();
         RequestRefresh();
     }
+    // The first refresh after the ASR loads: the window is up and its command line exists.
+    if (asrLoaded_) plugin_.collapseStartupChat();
     if (!view_) return;
     if (radarArea() != appliedTo_) apply();
 }

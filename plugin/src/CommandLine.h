@@ -9,4 +9,8 @@ namespace ew {
 // False when the command line can't be found.
 bool typeCommand(std::string_view command);
 
+// Presses Esc in this process's command line, which collapses EuroScope's chat lines (the handler
+// tabs stay). Posted like typeCommand. False when the command line can't be found.
+bool pressEscape();
+
 }  // namespace ew

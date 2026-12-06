@@ -27,11 +27,16 @@ public:
 
     [[nodiscard]] ProjectionHook& projection() { return projection_; }
 
+    // Collapses the chat lines EuroScope opens at startup, once per window: a later ASR, or chat
+    // the user opens, is left alone.
+    void collapseStartupChat();
+
 private:
     protocol::Reply onChannelMessage(std::string_view text);
 
     std::vector<Screen*> screens_;  // not owned: each screen deletes itself when its ASR closes
     Channel channel_;
+    bool startupChatCollapsed_ = false;
     ProjectionHook projection_;  // last, so EuroScope's own projection is back before anything else goes
 };
 
