@@ -69,6 +69,46 @@ LatLon Stereographic::inverse(PlaneNm point) const {
     };
 }
 
+Equirectangular::Equirectangular(LatLon centre)
+    : centre_{centre}, nmPerDegreeLongitude_{60.0 * std::cos(centre.latitude.value * radiansPerDegree)} {}
+
+PlaneNm Equirectangular::forward(LatLon point) const {
+    return {(point.longitude.value - centre_.longitude.value) * nmPerDegreeLongitude_,
+            (point.latitude.value - centre_.latitude.value) * 60.0};
+}
+
+LatLon Equirectangular::inverse(PlaneNm point) const {
+    return {Degrees{point.y / 60.0 + centre_.latitude.value}, Degrees{point.x / nmPerDegreeLongitude_ + centre_.longitude.value}};
+}
+
+MapProjection::MapProjection(ProjectionMode mode, LatLon centre)
+    : projection_{mode == ProjectionMode::Stereographic ? std::variant<Equirectangular, Stereographic>{Stereographic{centre}}
+                                                        : std::variant<Equirectangular, Stereographic>{Equirectangular{centre}}} {}
+
+PlaneNm MapProjection::forward(LatLon point) const {
+    return std::visit([&](const auto& projection) { return projection.forward(point); }, projection_);
+}
+
+LatLon MapProjection::inverse(PlaneNm point) const {
+    return std::visit([&](const auto& projection) { return projection.inverse(point); }, projection_);
+}
+
+PlaneFrame frameOf(const MapProjection& projection, LatLon southWest, LatLon northEast) {
+    const PlaneNm low = projection.forward(southWest);
+    const PlaneNm high = projection.forward(northEast);
+    return {
+        .centre = projection.inverse({(low.x + high.x) / 2, (low.y + high.y) / 2}),
+        .halfWidthNm = (high.x - low.x) / 2,
+        .halfHeightNm = (high.y - low.y) / 2,
+    };
+}
+
+std::pair<LatLon, LatLon> cornersOf(const MapProjection& projection, const PlaneFrame& frame) {
+    const PlaneNm centre = projection.forward(frame.centre);
+    return {projection.inverse({centre.x - frame.halfWidthNm, centre.y - frame.halfHeightNm}),
+            projection.inverse({centre.x + frame.halfWidthNm, centre.y + frame.halfHeightNm})};
+}
+
 std::string sectorCoordinate(LatLon point) {
     return sectorAngle(point.latitude.value, 'N', 'S') + "," + sectorAngle(point.longitude.value, 'E', 'W');
 }

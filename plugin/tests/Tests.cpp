@@ -202,6 +202,52 @@ void stereographicStaysFiniteAtAntipode() {
     expect(std::isfinite(antipode.x) && std::isfinite(antipode.y) && std::hypot(antipode.x, antipode.y) < 1e6, "antipode is finite");
 }
 
+void equirectangularIsEuroScopes() {
+    const Equirectangular projection{gardermoen};
+    const LatLon point{Degrees{60.5}, Degrees{12.0}};
+    const PlaneNm plane = projection.forward(point);
+    expect(approximately(plane.x, (12.0 - 11.1004) * 60 * std::cos(60.1939 * radiansPerDegree)) &&
+               approximately(plane.y, (60.5 - 60.1939) * 60),
+           "GetAsChxCoord's formula");
+    const LatLon back = projection.inverse(plane);
+    expect(approximately(back.latitude.value, 60.5) && approximately(back.longitude.value, 12.0), "LoadFromScreenCoord's formula");
+}
+
+void framesSurviveProjectionChange() {
+    const MapProjection flat{ProjectionMode::Flat, gardermoen};
+    const MapProjection stereo{ProjectionMode::Stereographic, gardermoen};
+    const LatLon southWest{Degrees{66}, Degrees{10}};
+    const LatLon northEast{Degrees{71}, Degrees{26}};
+    const PlaneFrame frame = frameOf(flat, southWest, northEast);
+
+    const auto [flatSouthWest, flatNorthEast] = cornersOf(flat, frame);
+    expect(approximately(flatSouthWest.latitude.value, 66) && approximately(flatNorthEast.longitude.value, 26), "same projection, same corners");
+
+    const auto [stereoSouthWest, stereoNorthEast] = cornersOf(stereo, frame);
+    const PlaneNm low = stereo.forward(stereoSouthWest);
+    const PlaneNm high = stereo.forward(stereoNorthEast);
+    const PlaneNm centre = stereo.forward(frame.centre);
+    expect(approximately((low.x + high.x) / 2, centre.x, 1e-6) && approximately((low.y + high.y) / 2, centre.y, 1e-6),
+           "centre stays the centre");
+    expect(approximately((high.x - low.x) / 2, frame.halfWidthNm, 1e-6) && approximately((high.y - low.y) / 2, frame.halfHeightNm, 1e-6),
+           "size stays the size");
+}
+
+void centresViewInStereographicPlane() {
+    const View view{.centre = tromso, .scale = PixelsPerMetre{0.004}, .reserves = std::nullopt};
+    const PixelRect radar{Pixels{0}, Pixels{0}, Pixels{1200}, Pixels{1000}};
+    const MapProjection stereo{ProjectionMode::Stereographic, gardermoen};
+    const GeoArea area = displayArea(view, {}, radar, stereo);
+    const PlaneNm low = stereo.forward(area.southWest);
+    const PlaneNm high = stereo.forward(area.northEast);
+    const PlaneNm centre = stereo.forward(tromso);
+    expect(approximately((low.x + high.x) / 2, centre.x, 1e-6) && approximately((low.y + high.y) / 2, centre.y, 1e-6),
+           "Tromsø in the middle of the plane rectangle");
+    const double metresPerNm = 110574.0 / 60;
+    expect(approximately(high.x - low.x, 1200 / 0.004 / metresPerNm, 1e-6) && approximately(high.y - low.y, 1000 / 0.004 / metresPerNm, 1e-6),
+           "the flat framing's scale");
+}
+
 void formatsSectorCoordinates() {
     expect(sectorCoordinate(gardermoen) == "N060.11.38.040,E011.06.01.440", sectorCoordinate(gardermoen));
     const LatLon santiago{Degrees{-33.5}, Degrees{-70.25}};
@@ -237,7 +283,8 @@ int main() {
                                                     stereographicMatchesFlatScaleAtCentre, stereographicRoundTrips,
                                                     stereographicKeepsHeadingsFarFromCentre, stereographicRadiusFollowsDistance,
                                                     stereographicStaysFiniteAtAntipode, formatsSectorCoordinates, matchesRelocatedCode,
-                                                    encodesJumps};
+                                                    encodesJumps, equirectangularIsEuroScopes, framesSurviveProjectionChange,
+                                                    centresViewInStereographicPlane};
     for (const auto& test : tests) test();
     std::cout << (failures ? "FAILED" : "all tests passed") << " (" << tests.size() << " tests, " << failures << " failures)\n";
     return failures ? 1 : 0;

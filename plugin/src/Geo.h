@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Projection.h"
 #include "Units.h"
 
 #include <optional>
@@ -38,5 +39,9 @@ struct GeoArea {
 };
 
 [[nodiscard]] GeoArea displayArea(const View& view, Reserves reserves, const PixelRect& radar);
+
+// The same framing for when EuroScope draws with another projection (ProjectionHook): a lat/lon box
+// no longer maps to a rectangle around the view's centre there, so the frame is laid out in the plane.
+[[nodiscard]] GeoArea displayArea(const View& view, Reserves reserves, const PixelRect& radar, const MapProjection& projection);
 
 }  // namespace ew

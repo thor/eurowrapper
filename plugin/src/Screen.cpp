@@ -27,6 +27,10 @@ EuroScopePlugIn::CPosition toPosition(LatLon point) {
     return position;
 }
 
+LatLon toLatLon(const EuroScopePlugIn::CPosition& position) {
+    return {Degrees{position.m_Latitude}, Degrees{position.m_Longitude}};
+}
+
 std::string describe(const PixelRect& rect) {
     return std::format("({},{})-({},{})", rect.left.value, rect.top.value, rect.right.value, rect.bottom.value);
 }
@@ -67,6 +71,10 @@ protocol::Reply Screen::execute(const Command& command) {
 protocol::Reply Screen::setProjection(ProjectionMode mode) {
     using protocol::Reply;
     ProjectionHook& hook = plugin_.projection();
+    const ProjectionMode previous = hook.mode();
+    // Read before switching: EuroScope turns its frame into lat/lon through the projection.
+    EuroScopePlugIn::CPosition southWest, northEast;
+    GetDisplayArea(&southWest, &northEast);
     const auto changed = hook.set(mode);
     if (!changed) {
         report(changed.error());
@@ -79,10 +87,9 @@ protocol::Reply Screen::setProjection(ProjectionMode mode) {
     const auto reference = hook.reference();
     if (!reference) return Reply::NotReady;
     if (!view_) {
-        EuroScopePlugIn::CPosition southWest, northEast;
-        GetDisplayArea(&southWest, &northEast);
-        keptArea_ = GeoArea{{Degrees{southWest.m_Latitude}, Degrees{southWest.m_Longitude}},
-                            {Degrees{northEast.m_Latitude}, Degrees{northEast.m_Longitude}}};
+        const PlaneFrame shown = frameOf(MapProjection{previous, *reference}, toLatLon(southWest), toLatLon(northEast));
+        const auto [newSouthWest, newNorthEast] = cornersOf(MapProjection{mode, *reference}, shown);
+        keptArea_ = GeoArea{newSouthWest, newNorthEast};
     }
     if (!typeCommand(std::format(".dcenter {}", sectorCoordinate(*reference)))) return Reply::NotReady;
     appliedTo_.reset();
@@ -154,7 +161,12 @@ void Screen::apply() {
     const PixelRect radar = radarArea();
     if (radar.width() <= Pixels{0} || radar.height() <= Pixels{0}) return;
 
-    const GeoArea area = displayArea(*view_, view_->reserves.value_or(measuredReserves()), radar);
+    const Reserves reserves = view_->reserves.value_or(measuredReserves());
+    const ProjectionHook& hook = plugin_.projection();
+    const auto reference = hook.reference();
+    const GeoArea area = hook.mode() != ProjectionMode::Flat && reference
+                             ? displayArea(*view_, reserves, radar, MapProjection{hook.mode(), *reference})
+                             : displayArea(*view_, reserves, radar);
     SetDisplayArea(toPosition(area.southWest), toPosition(area.northEast));
     appliedTo_ = radar;
     RequestRefresh();
@@ -174,6 +186,14 @@ std::string Screen::status() {
     }
     text += std::format(" | projection {}", describe(plugin_.projection().mode()));
     if (const auto reference = plugin_.projection().reference()) text += std::format(" around {}", sectorCoordinate(*reference));
+
+    // Pixel to position and back runs both hooked functions, as a mouse click on a target does.
+    const PixelRect radar = radarArea();
+    const POINT middle{static_cast<LONG>((radar.left.value + radar.right.value) / 2),
+                       static_cast<LONG>((radar.top.value + radar.bottom.value) / 2)};
+    const EuroScopePlugIn::CPosition position = ConvertCoordFromPixelToPosition(middle);
+    const POINT back = ConvertCoordFromPositionToPixel(position);
+    text += std::format(" | probe ({},{}) -> {} -> ({},{})", middle.x, middle.y, sectorCoordinate(toLatLon(position)), back.x, back.y);
     return text;
 }
 

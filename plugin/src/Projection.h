@@ -5,6 +5,8 @@
 #include <numbers>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <variant>
 
 namespace ew {
 
@@ -39,6 +41,43 @@ private:
     double sinCentreLatitude_;
     double cosCentreLatitude_;
 };
+
+// EuroScope's own projection (CEuroScopeCoord::GetAsChxCoord), around the same .dcenter point.
+class Equirectangular {
+public:
+    explicit Equirectangular(LatLon centre);
+
+    [[nodiscard]] PlaneNm forward(LatLon point) const;
+    [[nodiscard]] LatLon inverse(PlaneNm point) const;
+
+private:
+    LatLon centre_;
+    double nmPerDegreeLongitude_;
+};
+
+// Whichever projection EuroScope is drawing with.
+class MapProjection {
+public:
+    MapProjection(ProjectionMode mode, LatLon centre);
+
+    [[nodiscard]] PlaneNm forward(LatLon point) const;
+    [[nodiscard]] LatLon inverse(PlaneNm point) const;
+
+private:
+    std::variant<Equirectangular, Stereographic> projection_;
+};
+
+// A display area as EuroScope holds it: a rectangle in the map plane. Corners alone would skew it
+// when the projection changes, since a projection maps lat/lon rectangles to different shapes.
+struct PlaneFrame {
+    LatLon centre;
+    double halfWidthNm;
+    double halfHeightNm;
+};
+
+[[nodiscard]] PlaneFrame frameOf(const MapProjection& projection, LatLon southWest, LatLon northEast);
+// The corners SetDisplayArea needs to show `frame` under `projection`.
+[[nodiscard]] std::pair<LatLon, LatLon> cornersOf(const MapProjection& projection, const PlaneFrame& frame);
 
 // A position in sector-file notation, as EuroScope's ".dcenter <lat>,<lon>" takes it:
 // N059.11.38.040,E011.06.01.440.
