@@ -1,0 +1,38 @@
+# One release PR per tool (packages in .github/release-please-config.json). Merging it tags
+# <component>-v<version>, creates the GitHub release, and the job below attaches the build.
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      patcher-released: ${{ steps.release.outputs['patcher--release_created'] }}
+      patcher-tag: ${{ steps.release.outputs['patcher--tag_name'] }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          config-file: .github/release-please-config.json
+          manifest-file: .github/.release-please-manifest.json
+
+  patcher:
+    needs: release-please
+    if: needs.release-please.outputs.patcher-released == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      # The .NET SDK comes from mise.toml, the same pin used locally.
+      - uses: jdx/mise-action@v4
+      - run: mise run test:patcher
+      - run: mise run build:patcher
+      - run: gh release upload "${{ needs.release-please.outputs.patcher-tag }}" patcher/bin/EWPatcher.exe --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

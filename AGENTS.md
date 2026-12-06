@@ -50,3 +50,11 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 ## Git
 
 Local repository, no remote. The user decides when work merges to `main`.
+
+Commits follow Conventional Commits with the tool as scope (`feat(patcher): …`, `fix(toolbar): …`, `docs: …`): release-please reads them to choose each tool's next version and write its changelog.
+
+## Releases (release-please)
+
+- Config in `.github/`: `release-please-config.json` (one package per tool folder), `.release-please-manifest.json` (each tool's current version), `workflows/release-please.yml`. They take effect once the repository is on GitHub, with Actions allowed to create pull requests.
+- Each tool has `version.txt` in its folder, written only by release-please (`release-type: simple`). The tool reads it at build time (the patcher's `Directory.Build.props` puts it into the assembly version, plus `+<commit>`). Tags are `<component>-v<version>`, e.g. `patcher-v1.1.0`. Each tool gets its own release PR and `CHANGELOG.md`.
+- To add a tool, for example the toolbar once it moves into `toolbar/`: create `toolbar/version.txt`, add `"toolbar": { "release-type": "simple", "component": "toolbar", "changelog-path": "CHANGELOG.md" }` to the config and `"toolbar": "<version>"` to the manifest, and add a job to the workflow that builds the tool and uploads it to the release (`steps.release.outputs['toolbar--release_created']`).

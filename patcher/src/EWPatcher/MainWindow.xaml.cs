@@ -21,6 +21,14 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Title = AppInfo.Title;
+        VersionText.Text = $"Version {AppInfo.Version}";
+        BuildText.Text = string.Join(Environment.NewLine, new[]
+        {
+            AppInfo.Commit is { } commit ? $"Build {commit}" : null,
+            "For EuroScope 3.2.3.2",
+            AppInfo.Runtime,
+        }.OfType<string>());
         PathBox.Text = _exe;
         if (Elevation.IsElevated) ShieldImage.Visibility = Visibility.Collapsed;
         else ShieldImage.Source = Elevation.ShieldIcon();
@@ -127,6 +135,8 @@ public partial class MainWindow : Window
         ShowInfo();
         UpdateApply();
     }
+
+    private void Info_Click(object sender, RoutedEventArgs e) => InfoPopup.IsOpen = !InfoPopup.IsOpen;
 
     private void Browse_Click(object sender, RoutedEventArgs e)
     {

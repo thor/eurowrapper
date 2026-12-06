@@ -21,7 +21,7 @@ public partial class App : Application
             return;
         }
         MessageBox.Show("Usage: EWPatcher.exe [--apply Original|Borderless [--path <EuroScope.exe>]]",
-            "EuroWrapper Patcher", MessageBoxButton.OK, MessageBoxImage.Information);
+            AppInfo.Title, MessageBoxButton.OK, MessageBoxImage.Information);
         Shutdown((int)ApplyExit.Usage);
     }
 

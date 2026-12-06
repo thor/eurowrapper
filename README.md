@@ -153,4 +153,6 @@ EuroWrapper recognises its own windows by the profile they were started with. An
 | `mise run stop` | Closes every EuroWrapper window. |
 | `mise run clean` | Removes the plug-in and patcher build output. |
 
+Versions and changelogs come from [release-please](https://github.com/googleapis/release-please): each tool (so far the patcher) is released on its own, with tags like `patcher-v1.1.0`. Write commit messages as Conventional Commits with the tool as scope, for example `feat(patcher): …` or `fix(patcher): …`. The patcher shows its version in its title bar and under the ⓘ button.
+
 `AGENTS.md` collects the details that matter when you change the code: how EuroScope behaves, known pitfalls, and how to test safely next to a running session.

@@ -13,6 +13,7 @@
     <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
     <Company>EuroWrapper</Company>
     <Product>EuroWrapper</Product>
-    <Version>1.0.0</Version>
+    <!-- release-please owns version.txt (.github/release-please-config.json); the build only reads it. -->
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)version.txt').Trim())</Version>
   </PropertyGroup>
 </Project>
