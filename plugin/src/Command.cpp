@@ -70,6 +70,12 @@ ParseResult parseCentre(std::span<const std::string_view> args) {
     return Command{CentreProjection{args[0] | std::views::transform(toUpper) | std::ranges::to<std::string>()}};
 }
 
+ParseResult parseProjection(std::span<const std::string_view> args) {
+    if (args.size() == 1 && args[0] == "stereo") return Command{SetProjection{ProjectionMode::Stereographic}};
+    if (args.size() == 1 && args[0] == "flat") return Command{SetProjection{ProjectionMode::Flat}};
+    return std::unexpected{ParseError{".ew projection stereo|flat"}};
+}
+
 }  // namespace
 
 std::optional<ParseResult> parseCommand(std::string_view line) {
@@ -86,6 +92,7 @@ std::optional<ParseResult> parseCommand(std::string_view line) {
     if (verb == "status" && rest.empty()) return Command{ReportStatus{}};
     if (verb == "ready" && rest.empty()) return Command{QueryReady{}};
     if (verb == "dcenter") return parseCentre(rest);
+    if (verb == "projection") return parseProjection(rest);
     return std::unexpected{ParseError{std::string{usage}}};
 }
 

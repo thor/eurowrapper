@@ -1,13 +1,18 @@
 #include "../src/Channel.h"
+#include "../src/CodePatch.h"
 #include "../src/Command.h"
 #include "../src/Geo.h"
+#include "../src/Projection.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <string>
 #include <utility>
 #include <functional>
 #include <iostream>
+#include <numbers>
 #include <source_location>
 #include <string_view>
 #include <vector>
@@ -91,7 +96,8 @@ void rejectsMalformedCommands() {
     for (const std::string_view line : {".ew", ".ew view", ".ew view 60 11", ".ew view a 11 0.2", ".ew view 60 11 0.2 24",
                                         ".ew view 60 11 0", ".ew view 91 11 0.2", ".ew view 60 181 0.2",
                                         ".ew view 60 11 0.2 -1 0", ".ew status now", ".ew zoom", ".ew dcenter",
-                                        ".ew dcenter EN", ".ew dcenter ENGMX", ".ew dcenter EN-M", ".ew ready now"}) {
+                                        ".ew dcenter EN", ".ew dcenter ENGMX", ".ew dcenter EN-M", ".ew ready now", ".ew projection",
+                                        ".ew projection mercator", ".ew projection stereo flat"}) {
         expect(isError(parseCommand(line)), line);
     }
 }
@@ -115,12 +121,123 @@ void keepsCentreBetweenReserves() {
     expect(approximately(area.northEast.latitude.value, 60 + above) && approximately(area.southWest.latitude.value, 60 - below), "asymmetric reserves");
 }
 
+void parsesProjection() {
+    const auto stereo = commandOf(parseCommand(".ew projection stereo"));
+    expect(stereo && std::get<SetProjection>(*stereo).mode == ProjectionMode::Stereographic, "projection stereo");
+    const auto flat = commandOf(parseCommand(".ew projection flat"));
+    expect(flat && std::get<SetProjection>(*flat).mode == ProjectionMode::Flat, "projection flat");
+}
+
+constexpr double radiansPerDegree = std::numbers::pi / 180.0;
+const LatLon gardermoen{Degrees{60.1939}, Degrees{11.1004}};
+const LatLon tromso{Degrees{69.6833}, Degrees{18.9189}};
+
+// The spherical direct problem, as EuroScope's CEuroScopeCoord::Move solves it.
+LatLon moved(LatLon from, double bearingDegrees, double distanceNm) {
+    const double latitude = from.latitude.value * radiansPerDegree;
+    const double bearing = bearingDegrees * radiansPerDegree;
+    const double angle = distanceNm / earthRadiusNm;
+    const double newLatitude = std::asin(std::sin(latitude) * std::cos(angle) + std::cos(latitude) * std::sin(angle) * std::cos(bearing));
+    const double deltaLongitude = std::atan2(std::sin(bearing) * std::sin(angle) * std::cos(latitude),
+                                             std::cos(angle) - std::sin(latitude) * std::sin(newLatitude));
+    return {Degrees{newLatitude / radiansPerDegree}, Degrees{from.longitude.value + deltaLongitude / radiansPerDegree}};
+}
+
+double greatCircleNm(LatLon a, LatLon b) {
+    const double la = a.latitude.value * radiansPerDegree, lb = b.latitude.value * radiansPerDegree;
+    const double dLat = lb - la, dLon = (b.longitude.value - a.longitude.value) * radiansPerDegree;
+    const double h = std::pow(std::sin(dLat / 2), 2) + std::cos(la) * std::cos(lb) * std::pow(std::sin(dLon / 2), 2);
+    return 2 * earthRadiusNm * std::asin(std::sqrt(h));
+}
+
+void stereographicMatchesFlatScaleAtCentre() {
+    const Stereographic projection{gardermoen};
+    const PlaneNm centre = projection.forward(gardermoen);
+    expect(approximately(centre.x, 0) && approximately(centre.y, 0), "centre maps to the origin");
+    const PlaneNm north = projection.forward({gardermoen.latitude + Degrees{1.0 / 600}, gardermoen.longitude});
+    expect(approximately(north.y, 0.1, 1e-6), "0.1 NM north is 0.1 NM up, as in EuroScope's flat projection");
+    const double eastDegrees = 0.1 / (60 * std::cos(gardermoen.latitude.value * radiansPerDegree));
+    const PlaneNm east = projection.forward({gardermoen.latitude, gardermoen.longitude + Degrees{eastDegrees}});
+    expect(approximately(east.x, 0.1, 1e-6), "0.1 NM east is 0.1 NM right");
+}
+
+void stereographicRoundTrips() {
+    for (const LatLon centre : {gardermoen, LatLon{Degrees{-33.9}, Degrees{151.2}}, LatLon{Degrees{0}, Degrees{179.5}}}) {
+        const Stereographic projection{centre};
+        for (double dLat = -30; dLat <= 30; dLat += 7.5) {
+            for (double dLon = -40; dLon <= 40; dLon += 10) {
+                const double latitude = std::clamp(centre.latitude.value + dLat, -89.0, 89.0);
+                double longitude = centre.longitude.value + dLon;
+                if (longitude > 180) longitude -= 360;
+                const LatLon back = projection.inverse(projection.forward({Degrees{latitude}, Degrees{longitude}}));
+                expect(approximately(back.latitude.value, latitude, 1e-9) && approximately(back.longitude.value, longitude, 1e-9),
+                       std::format("round trip {} {} around {} {}", latitude, longitude, centre.latitude.value, centre.longitude.value));
+            }
+        }
+    }
+}
+
+void stereographicKeepsHeadingsFarFromCentre() {
+    const Stereographic projection{gardermoen};
+    const PlaneNm origin = projection.forward(tromso);
+    const auto screenBearing = [&](double bearing) {
+        const PlaneNm to = projection.forward(moved(tromso, bearing, 0.01));
+        return std::atan2(to.x - origin.x, to.y - origin.y) / radiansPerDegree;
+    };
+    const double north = screenBearing(0);
+    for (double bearing = 0; bearing < 360; bearing += 15) {
+        const double drawn = std::remainder(screenBearing(bearing) - north, 360.0);
+        expect(std::abs(std::remainder(drawn - bearing, 360.0)) < 0.01, std::format("bearing {} drawn as {}", bearing, drawn));
+    }
+}
+
+void stereographicRadiusFollowsDistance() {
+    const PlaneNm distant = Stereographic{gardermoen}.forward(tromso);
+    const double angle = greatCircleNm(gardermoen, tromso) / earthRadiusNm;
+    expect(approximately(std::hypot(distant.x, distant.y), 2 * earthRadiusNm * std::tan(angle / 2), 1e-6), "radius is 2R tan(c/2)");
+}
+
+void stereographicStaysFiniteAtAntipode() {
+    const PlaneNm antipode = Stereographic{gardermoen}.forward({Degrees{-60.1939}, Degrees{-168.8996}});
+    expect(std::isfinite(antipode.x) && std::isfinite(antipode.y) && std::hypot(antipode.x, antipode.y) < 1e6, "antipode is finite");
+}
+
+void formatsSectorCoordinates() {
+    expect(sectorCoordinate(gardermoen) == "N060.11.38.040,E011.06.01.440", sectorCoordinate(gardermoen));
+    const LatLon santiago{Degrees{-33.5}, Degrees{-70.25}};
+    expect(sectorCoordinate(santiago) == "S033.30.00.000,W070.15.00.000", sectorCoordinate(santiago));
+    const LatLon carry{Degrees{59.9999999}, Degrees{0}};
+    expect(sectorCoordinate(carry) == "N060.00.00.000,E000.00.00.000", sectorCoordinate(carry));
+}
+
+void matchesRelocatedCode() {
+    constexpr std::array<std::uint8_t, 6> original{0xA1, 0x10, 0x00, 0x40, 0x00, 0xC3};
+    constexpr std::array<std::size_t, 1> relocations{1};
+    const CodeSite site{.rva = 0, .original = original, .relocations = relocations};
+    constexpr std::array<std::uint8_t, 6> moved{0xA1, 0x10, 0x00, 0x41, 0x00, 0xC3};
+    expect(matchesOriginal(original, site, 0), "unmoved image");
+    expect(matchesOriginal(moved, site, 0x10000), "image loaded 0x10000 higher");
+    expect(!matchesOriginal(moved, site, 0), "relocated operand must follow the delta");
+    constexpr std::array<std::uint8_t, 6> hooked{0xE9, 0x10, 0x00, 0x40, 0x00, 0xC3};
+    expect(!matchesOriginal(hooked, site, 0), "someone else's hook");
+    expect(!matchesOriginal(std::span{original}.first(5), site, 0), "wrong length");
+}
+
+void encodesJumps() {
+    expect(jumpInstruction(0x1000, 0x2000) == std::array<std::uint8_t, 5>{0xE9, 0xFB, 0x0F, 0x00, 0x00}, "forward jump");
+    expect(jumpInstruction(0x2000, 0x1000) == std::array<std::uint8_t, 5>{0xE9, 0xFB, 0xEF, 0xFF, 0xFF}, "backward jump");
+}
+
 }  // namespace
 
 int main() {
     const std::vector<std::function<void()>> tests{ignoresOtherCommands, parsesView,  parsesViewWithReserves,
                                                     parsesReleaseAndStatus, parsesCentreAndReady, channelRoundTrip, rejectsMalformedCommands,
-                                                    centresViewWithoutReserves, keepsCentreBetweenReserves};
+                                                    centresViewWithoutReserves, keepsCentreBetweenReserves, parsesProjection,
+                                                    stereographicMatchesFlatScaleAtCentre, stereographicRoundTrips,
+                                                    stereographicKeepsHeadingsFarFromCentre, stereographicRadiusFollowsDistance,
+                                                    stereographicStaysFiniteAtAntipode, formatsSectorCoordinates, matchesRelocatedCode,
+                                                    encodesJumps};
     for (const auto& test : tests) test();
     std::cout << (failures ? "FAILED" : "all tests passed") << " (" << tests.size() << " tests, " << failures << " failures)\n";
     return failures ? 1 : 0;

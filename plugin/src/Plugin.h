@@ -2,6 +2,7 @@
 
 #include "Channel.h"
 #include "EuroScopeSdk.h"
+#include "ProjectionHook.h"
 #include "Protocol.h"
 
 #include <string_view>
@@ -24,11 +25,14 @@ public:
 
     static void report(EuroScopePlugIn::CPlugIn& plugin, std::string_view message);
 
+    [[nodiscard]] ProjectionHook& projection() { return projection_; }
+
 private:
     protocol::Reply onChannelMessage(std::string_view text);
 
     std::vector<Screen*> screens_;  // not owned: each screen deletes itself when its ASR closes
     Channel channel_;
+    ProjectionHook projection_;  // last, so EuroScope's own projection is back before anything else goes
 };
 
 }  // namespace ew

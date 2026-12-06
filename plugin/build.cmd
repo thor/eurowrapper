@@ -39,7 +39,7 @@ echo Built %BIN%\EWPlugin.dll
 if /i "%TARGET%"=="Plugin" exit /b 0
 
 :tests
-cl %FLAGS% "%ROOT%tests\Tests.cpp" "%ROOT%src\Geo.cpp" "%ROOT%src\Command.cpp" "%ROOT%src\Channel.cpp" /Fo"%OBJ%\tests\\" /Fe"%BIN%\EWPluginTests.exe" || goto :failed
+cl %FLAGS% "%ROOT%tests\Tests.cpp" "%ROOT%src\Geo.cpp" "%ROOT%src\Command.cpp" "%ROOT%src\Channel.cpp" "%ROOT%src\Projection.cpp" "%ROOT%src\CodePatch.cpp" /Fo"%OBJ%\tests\\" /Fe"%BIN%\EWPluginTests.exe" || goto :failed
 "%BIN%\EWPluginTests.exe" || (echo Unit tests failed. 1>&2 & exit /b 1)
 exit /b 0
 

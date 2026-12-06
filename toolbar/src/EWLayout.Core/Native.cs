@@ -95,6 +95,8 @@ public enum ChannelReply
     Invalid = 2,
     /// <summary>No radar screen with a loaded ASR yet, or no command line to type into.</summary>
     NotReady = 3,
+    /// <summary>This EuroScope build can't take the projection hook (.ew projection stereo).</summary>
+    Unsupported = 4,
 }
 
 /// <summary>

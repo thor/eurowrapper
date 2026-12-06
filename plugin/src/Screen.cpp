@@ -58,9 +58,36 @@ protocol::Reply Screen::execute(const Command& command) {
                               appliedTo_.reset();  // .dcenter moves the view; put it back afterwards
                               return Reply::Ok;
                           },
+                          [this](const SetProjection& set) { return setProjection(set.mode); },
                           [this](const QueryReady&) { return asrLoaded_ ? Reply::Ok : Reply::NotReady; },
                       },
                       command);
+}
+
+protocol::Reply Screen::setProjection(ProjectionMode mode) {
+    using protocol::Reply;
+    ProjectionHook& hook = plugin_.projection();
+    const auto changed = hook.set(mode);
+    if (!changed) {
+        report(changed.error());
+        return Reply::Unsupported;
+    }
+    if (!*changed) return Reply::Ok;
+
+    // EuroScope keeps its map already projected and re-projects it only on .dcenter, which also
+    // centres the view on the point: re-centre on the current point, then put the view back.
+    const auto reference = hook.reference();
+    if (!reference) return Reply::NotReady;
+    if (!view_) {
+        EuroScopePlugIn::CPosition southWest, northEast;
+        GetDisplayArea(&southWest, &northEast);
+        keptArea_ = GeoArea{{Degrees{southWest.m_Latitude}, Degrees{southWest.m_Longitude}},
+                            {Degrees{northEast.m_Latitude}, Degrees{northEast.m_Longitude}}};
+    }
+    if (!typeCommand(std::format(".dcenter {}", sectorCoordinate(*reference)))) return Reply::NotReady;
+    appliedTo_.reset();
+    RequestRefresh();
+    return Reply::Ok;
 }
 
 bool Screen::OnCompileCommand(const char* commandLine) {
@@ -70,7 +97,7 @@ bool Screen::OnCompileCommand(const char* commandLine) {
         report(parsed->error().message);
     } else if (std::holds_alternative<QueryReady>(**parsed)) {
         report(asrLoaded_ ? "ready" : "not ready");
-    } else if (execute(**parsed) != protocol::Reply::Ok) {
+    } else if (execute(**parsed) == protocol::Reply::NotReady) {
         report("not ready");
     }
     return true;
@@ -83,7 +110,9 @@ void Screen::OnAsrContentLoaded(bool) {
 
 // Generated ASRs carry the window's view, so a new window comes up framed without being told.
 void Screen::loadFromAsr() {
-    for (const auto& [variable, prefix] : {std::pair{"Dcenter", ".ew dcenter "}, std::pair{"View", ".ew view "}}) {
+    // Projection first: its .dcenter re-centres on the current point, the airport's must come after.
+    for (const auto& [variable, prefix] : {std::pair{"Projection", ".ew projection "}, std::pair{"Dcenter", ".ew dcenter "},
+                                           std::pair{"View", ".ew view "}}) {
         const char* value = GetDataFromAsr(variable);
         if (!value || !*value) continue;
         if (const auto parsed = parseCommand(std::string{prefix} + value); parsed && *parsed) execute(**parsed);
@@ -91,7 +120,13 @@ void Screen::loadFromAsr() {
 }
 
 void Screen::OnRefresh(HDC, int phase) {
-    if (phase != EuroScopePlugIn::REFRESH_PHASE_AFTER_LISTS || !view_) return;
+    if (phase != EuroScopePlugIn::REFRESH_PHASE_AFTER_LISTS) return;
+    if (keptArea_) {
+        SetDisplayArea(toPosition(keptArea_->southWest), toPosition(keptArea_->northEast));
+        keptArea_.reset();
+        RequestRefresh();
+    }
+    if (!view_) return;
     if (radarArea() != appliedTo_) apply();
 }
 
@@ -137,6 +172,8 @@ std::string Screen::status() {
     } else {
         text += " | no view";
     }
+    text += std::format(" | projection {}", describe(plugin_.projection().mode()));
+    if (const auto reference = plugin_.projection().reference()) text += std::format(" around {}", sectorCoordinate(*reference));
     return text;
 }
 
