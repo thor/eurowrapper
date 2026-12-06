@@ -20,6 +20,7 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 - The toolbar writes `EW state.json` (expanded state, position, options): give a test toolbar `--settings` with a sandbox profile, or back the file up and restore it.
 - The plug-in answers on a channel (`PluginChannel` in `toolbar/src/EWLayout.Core/Native.cs`): `.ew ready` returns 1 once its ASR is loaded (codes in `plugin/src/Protocol.h`).
 - UI Automation sees the toolbar's WPF controls: set the ICAO box through `ValuePattern`, press buttons through `InvokePattern` (find them by `HelpText`, their tooltip). Posted mouse messages don't reach WPF, so clicking or dragging the "EW" button needs real input.
+- A sandbox copy of the user's profile still connects through their running session, and can open on top of their windows. Send the test window only `.ew` commands; before posting mouse messages, check that the window under the point belongs to the test's PID (`WindowFromPoint`, `GetWindowThreadProcessId`). A test started from your own script needs the sandbox as working folder too, or EuroScope writes `ipaddr.txt`, `version.txt` and more into the current folder.
 
 ## Traps
 
@@ -29,18 +30,9 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 - `*.cmd` files need CRLF line endings (`.gitattributes`): `cmd` misreads labels otherwise.
 - CommunityToolkit.Mvvm 8.4.0 generated nothing for `[ObservableProperty]` partial properties under C# 14; 8.4.2 does.
 
-## How EuroScope behaves (found by testing)
+## How EuroScope works
 
-- `GetRadarArea()` excludes the toolbar and chat lines; only the chat tab labels (one row per message handler) overlap its bottom, hence `ChatTabsHeight`.
-- `.dcenter <ICAO>` sets the projection centre, not just the view: without it an airport far from the previous centre is drawn distorted. Every airport window needs it, before `.ew view` (it moves the view).
-- Lists: EuroScope's own (SIL, SEL, DEP, ARR, FP, CONFLICT, PILOTING) have `m_Visible`/`m_X`/`m_Y` per section in the files the profile's `Settingsfile<LIST>` lines name; plug-in lists (TopSky's SECTOR LIST etc.) are `<plug-in>:ACList/<title>/m_Visible` lines in `SettingsfilePLUGINS`; the METAR, controller and aircraft panels are flags in `SettingsfileSCREEN`. The SDK cannot show or hide them, so EW windows get edited copies (`ProfileFiles.WriteSettingsCopies`), which also apply `AirportSettings`.
-- The chat area: the SDK can only read it (`GetChatArea`), and plug-ins draw before it. Its handlers' display levels are the 17 `m_*Level` lines of the plain `Settingsfile` (`General.txt`). Airport windows default to 0, but tested live, that doesn't keep the chat closed: it opens at startup on the selected "Message" handler, and level 0 only drops confirmation (an Error at level 4 is marked unconfirmed, at 0 not). Esc collapses it, posted as `WM_KEYDOWN VK_ESCAPE` to the command edit (id 1003). A plug-in message with `ShowHandler` adds a tab but leaves a collapsed chat collapsed. Unknown commands (and `.dcenter` with an unknown ICAO) stay in the command line and post no message. 3.2.3.2 has no setting for its height. `m_MetarListX`/`m_MetarListY` in `SettingsfileSCREEN` place the METAR panel.
-- The SDK has no call for `.dcenter` or any EuroScope command: the plug-in types into its own command line (`CommandLine.cpp`).
-- `SetDisplayArea` makes the view cover the given area, growing it to the view's aspect; an area computed with the radar area's exact aspect therefore maps one-to-one.
-- Without the plug-in, the startup ASR's area is widened to the dialog's initial shape and kept, so the layout reopens the ASR through fast key 1 (`F1`, then `WM_CHAR '1'`) after sizing the window. Notes on the fast-key path and `.dcenter` live in the comments of `toolbar/src/EWLayout.Core/LayoutRunner.cs` and `Native.cs`, and the resize patch's in `patcher/src/EWPatcher.Core/PatchSites.cs`.
-- A window's border can still change after the first move during startup; `PlaceClient` re-measures and the layout re-checks every window at the end.
-- EW windows are recognised by command line: `EuroScope.exe "<profile folder>\EW <ICAO>.prf"`, and `EW main.prf` for the main window (a copy of the main profile opening `MainAsr`, `Norway RADAR.asr`). Main windows started by PowerShell versions from before `EW main.prf` are no longer recognised; close them by hand.
-
+Read `docs/EuroScope.md` before changing how EW windows are started, framed, centred or projected, or which settings files they get. It holds what testing and EuroScope's machine code showed: the radar and display area, typed commands (`.dcenter` and its coordinate form), lists, panels and the chat area, how EW windows are recognised, how to read `EuroScope.exe` (its PDB is from another build; ASLR), and the map projection with the plug-in's stereographic replacement (`.ew projection`). Add new findings there.
 ## Code style
 
 - C++: latest standard MSVC offers (`/std:c++latest`) under `/W4 /WX /permissive-`; strong unit types (`Units.h`), `std::variant` and `std::expected` (monadic `and_then`/`transform`) over flags and error codes; the SDK requires a screen to `delete this` in `OnAsrContentToBeClosed`, the only manual ownership; SDK-free core (`Geo`, `Command`) with unit tests in `plugin/tests`, thin SDK adapters. Comments say why, never what.

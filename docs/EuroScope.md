@@ -1,0 +1,127 @@
+# What EuroWrapper knows about EuroScope
+
+EuroScope 3.2.3.2 is closed source, and its plug-in SDK (`EuroScopePlugIn.h`) covers only part of what EuroWrapper needs. This page collects what was found by testing EuroScope and by reading its machine code. Everything here is specific to 3.2.3.2.
+
+- [Behaviour found by testing](#behaviour-found-by-testing)
+- [Reading EuroScope's code](#reading-euroscopes-code)
+- [The map projection](#the-map-projection)
+- [EuroWrapper's stereographic projection](#eurowrappers-stereographic-projection)
+
+## Behaviour found by testing
+
+### Radar area and display area
+
+- `GetRadarArea()` excludes the toolbar and chat lines. Only the chat tab labels (one row per message handler) overlap its bottom, hence `ChatTabsHeight`.
+- `SetDisplayArea` makes the view cover the given area, growing it to the view's aspect. An area computed with the radar area's exact aspect therefore maps one-to-one. How it does that is under [The map projection](#how-the-display-area-is-set).
+- Without the plug-in, the startup ASR's area is widened to the dialog's initial shape and kept. So the layout reopens the ASR through fast key 1 (`F1`, then `WM_CHAR '1'`) after sizing the window. Notes on the fast-key path and `.dcenter` live in the comments of `toolbar/src/EWLayout.Core/LayoutRunner.cs` and `Native.cs`, and the resize patch's in `patcher/src/EWPatcher.Core/PatchSites.cs`.
+- A window's border can still change after the first move during startup. `PlaceClient` re-measures, and the layout re-checks every window at the end.
+
+### Commands
+
+- The SDK has no call for `.dcenter` or any other EuroScope command. The plug-in types into its own command line (`CommandLine.cpp`): `WM_SETTEXT` on the command edit (id 1003), then a posted Enter. Two commands typed in a row both run the second: the second `WM_SETTEXT` replaces the text before the first Enter is handled.
+- `.dcenter <ICAO>` sets the projection centre, not just the view. Without it, an airport far from the previous centre is drawn distorted. Every airport window needs it, before `.ew view`, because `.dcenter` also moves the view. It also accepts a position, as two sector-file coordinates separated by a comma: `.dcenter N059.11.38.040,E011.06.01.440`.
+- Unknown commands (and `.dcenter` with an unknown ICAO) stay in the command line and post no message.
+
+### Lists, panels and the chat area
+
+- EuroScope's own lists (SIL, SEL, DEP, ARR, FP, CONFLICT, PILOTING) have `m_Visible`/`m_X`/`m_Y` per section in the files the profile's `Settingsfile<LIST>` lines name. Plug-in lists (TopSky's SECTOR LIST etc.) are `<plug-in>:ACList/<title>/m_Visible` lines in `SettingsfilePLUGINS`. The METAR, controller and aircraft panels are flags in `SettingsfileSCREEN`. The SDK cannot show or hide them, so EW windows get edited copies (`ProfileFiles.WriteSettingsCopies`), which also apply `AirportSettings`.
+- The chat area: the SDK can only read it (`GetChatArea`), and plug-ins draw before it. Its handlers' display levels are the 17 `m_*Level` lines of the plain `Settingsfile` (`General.txt`). Airport windows default to 0, but tested live, that doesn't keep the chat closed: it opens at startup on the selected "Message" handler, and level 0 only drops confirmation (an Error at level 4 is marked unconfirmed, at 0 not). Esc collapses it, posted as `WM_KEYDOWN VK_ESCAPE` to the command edit. A plug-in message with `ShowHandler` adds a tab but leaves a collapsed chat collapsed. 3.2.3.2 has no setting for its height. `m_MetarListX`/`m_MetarListY` in `SettingsfileSCREEN` place the METAR panel.
+- The plug-in's messages appear in a "EuroWrapper" chat tab, which is not selected by default.
+
+### Processes
+
+- EW windows are recognised by command line: `EuroScope.exe "<profile folder>\EW <ICAO>.prf"`, and `EW main.prf` for the main window (a copy of the main profile opening `MainAsr`, `Norway RADAR.asr`). Main windows started by PowerShell versions from before `EW main.prf` are no longer recognised; close them by hand.
+- A profile copied elsewhere still connects: a test window started from a sandbox copy of the main profile came up connected through the user's running session, with live traffic.
+
+## Reading EuroScope's code
+
+`EuroScope.exe` is a 32-bit MFC program. Its map drawing lives in `CacheXDll.dll` (classes named `CChx...`). Both ship with PDB files in the EuroScope folder, and so does `EuroScopePlugInDll.dll`, the SDK's side of the plug-in interface.
+
+- `CacheXDll.pdb` and `EuroScopePlugInDll.pdb` match their DLLs.
+- `EuroScope.pdb` is from a **different build** than the installed 3.2.3.2: its addresses are off by a delta that changes through the file (+0x2120 around `EuroScopeCoord.obj`, about +0x19B0 at `CEuroScopeDlg::OnSize`). Function names can still be matched to the exe by their length: a run of functions from one object file keeps its sequence of lengths.
+- `EuroScope.exe` is built for ASLR (`DllCharacteristics` 0x8140, with DYNAMIC_BASE). Addresses below are virtual addresses at the preferred base 0x400000; at run time, use the module base plus the RVA (address − 0x400000).
+- Read only a copy. The user's EuroScope is usually running, and `EWPatcher.exe` is what changes the installed exe.
+
+## The map projection
+
+### EuroScope draws on a flat plane
+
+Positions are `CEuroScopeCoord`: `double lon` at +0, `double lat` at +8 (degrees), `bool valid` at +0x10. The map plane is `CChxCoord`: `double x, y` in nautical miles east and north of the projection centre. A `CChxTrans` from `CacheXDll` (move, magnify, rotate) then maps the plane to pixels.
+
+| Function | Address | What it does |
+|---|---|---|
+| `CEuroScopeCoord::UseAsReference` | 0x440E70 | `refLon = lon`, `refLat = lat`, `kx = 60·cos(refLat)` |
+| `CEuroScopeCoord::GetAsChxCoord` | 0x440700 | `x = (lon − refLon)·kx`, `y = (lat − refLat)·ky`; (0, 0) when not valid |
+| `CEuroScopeCoord::LoadFromScreenCoord` | 0x440940 | the inverse; sets `valid` |
+
+The globals are `refLon` 0x5BF8B0, `refLat` 0x5BF8B8, `kx` 0x5BA090 and `ky` 0x5BA098 (always 60). That makes EuroScope's projection **equirectangular**: one degree of latitude is 60 NM, and longitude is scaled for the centre's latitude only. Meridians are vertical and parallel everywhere.
+
+- Only these three functions read or write the four globals: nothing has the formula inlined. `GetAsChxCoord` has 124 callers and `LoadFromScreenCoord` 32. They include the SDK's `ConvertCoordFromPositionToPixel` and `ConvertCoordFromPixelToPosition`, which TopSky and other plug-ins use. So these two functions are the whole projection.
+- `UseAsReference` is called by `.dcenter` (`CEuroScopeDlg::_CompileDisplayCenterCommand`, 0x44CC00), and when a sector file or ASR loads.
+- The globals are per process, so each EuroScope window has its own projection centre.
+
+### Map geometry is cached projected
+
+`.dcenter` calls `UseAsReference`, then `CAirspaceSectors::RebuildChxElements` (0x422820) and `CSectorFileRadarSection::RebuildChxElements` (0x4C3EC0). The sector map is kept as plane coordinates, computed once. A projection change therefore needs a `.dcenter` for the map to follow; aircraft and plug-in drawings follow at once.
+
+### Distances, bearings and vectors are already spherical
+
+| Function | Address | Formula |
+|---|---|---|
+| `CEuroScopeCoord::DistanceTo` | 0x4405C0 | haversine, Earth radius 3438 NM |
+| `CEuroScopeCoord::AngleTo` | 0x440480 | initial great-circle bearing (atan2), true, 0–360 |
+| `CEuroScopeCoord::Move` | 0x440CF0 | the direct problem: position at a bearing and distance |
+| SDK `CPosition::DistanceTo`, `DirectionTo` | in `EuroScopePlugInDll.dll` | spherical; `DirectionTo` then asks EuroScope to apply magnetic variation |
+
+- Speed vectors and leader lines (`_DrawLeaderLineStraightNM` and `...Min`) compute the end point with `Move`, then project it. They follow whatever projection is in place.
+- Range rings (`_ShowRings`) project the centre and draw a GDI `Arc` whose radius is `ConvertLength(NM)`: a true circle in the plane.
+- `CAngleUtils::PointAndEdgeDistance` finds the foot point in the plane, then measures with `DistanceTo`.
+- Lines between two map points are straight in the plane.
+
+So EuroScope's numbers are right, and only the drawing is distorted. With the centre at ENGM, the flat projection draws:
+
+| Airport | Distance from ENGM | Worst heading error | East–west scale |
+|---|---|---|---|
+| ENVA | 196 NM | 3.1° | +11% |
+| EKCH | 279 NM | 3.7° | −12% |
+| ENBO | 433 NM | 7.2° | +29% |
+| ENTC | 602 NM | 10.2° | +43% |
+
+An EW airport window is centred on its airport, so it stays within about 1° near the airport.
+
+### How the display area is set
+
+The SDK's `SetDisplayArea` (0x49D310) turns each corner into a `CEuroScopeCoord` with `LoadFromFloatValues` (0x440900), projects both with `GetAsChxCoord`, and gives the plane rectangle to `CChxView::SetDisplayArea`. `LoadFromFloatValues` adds two more globals, 0x5BF8C0/C8. They are written only by a typed command (0x4BA4C0), and are normally 0. `GetDisplayArea` converts back with `LoadFromScreenCoord`.
+
+The plane rectangle is what EuroScope keeps. A lat/lon box is a rectangle in the plane only under the flat projection, so under any other projection a display area must be laid out in the plane first, and its corners converted back.
+
+## EuroWrapper's stereographic projection
+
+`.ew projection stereo` makes a window draw with a stereographic projection centred on the same `.dcenter` point; `.ew projection flat` puts EuroScope's own back. The toolbar's "Globe-correct map (stereographic)" option sends it to every EW window. The code is in `plugin/src/ProjectionHook.cpp` (the hook), `Projection.cpp` (the maths, SDK-free and unit-tested) and `Screen.cpp` (switching and framing).
+
+**Why stereographic.** It is conformal: headings and angles are true everywhere on the map, and circles stay circles. Real radar displays use it. The scale grows away from the centre by `1/cos²(c/2)` for an angular distance `c`: +0.2% at 300 NM, +0.8% at ENTC from ENGM. The cost: north tilts across the map, because meridians converge (about 7° at Tromsø with the centre at ENGM). That is how the Earth looks from above the centre.
+
+**How it works.**
+
+1. The plug-in checks the code of `GetAsChxCoord` and `LoadFromScreenCoord` against 3.2.3.2, byte for byte. The four absolute operands in each are first moved by the ASLR delta. A different build, or another plug-in's hook, is refused with `Unsupported` (reply 4), and the window stays flat.
+2. It writes a `JMP` over the start of both functions to C++ replacements. The replacements are member functions of a struct that mirrors `CEuroScopeCoord`, so they take EuroScope's `this` in ECX and return the same way (`__thiscall`, `ret 4`).
+3. The replacements read the centre from EuroScope's own `refLon`/`refLat`, so `.dcenter`, sector and ASR loading keep setting it. The Earth radius is 60·180/π NM, which keeps the scale at the centre equal to the flat projection's: switching doesn't change the zoom.
+4. It types `.dcenter` with the current centre as coordinates, so the cached map is re-projected. The view is kept: `.ew view` is laid out in the plane, and a plain ASR's view is read before the switch and carried across as a plane rectangle.
+5. `flat`, and unloading the plug-in, write the original bytes back.
+
+Points more than 170° from the centre are drawn as if 170° away, which keeps their pixels inside GDI's range. `.ew status` shows the projection, its centre and a pixel → position → pixel round trip, which runs both replacements as a mouse click on the map does.
+
+**Tested live** on 2026-12-06 with TopSky, in a window showing all of Norway and one framed on Tromsø, with live traffic:
+
+- TopSky's maps, EuroScope's sector map, tags, speed vectors and history dots all switch together.
+- Back to flat, the image is identical to the pixel.
+- The round trip returns the same pixel.
+- At Tromsø, the airspace around ENTC loses its 43% east–west stretch, and the runway centrelines line up with the runways.
+
+Not tested yet: clicking and measuring with TopSky's own tools in stereo.
+
+**Limits.**
+
+- Only EuroScope 3.2.3.2 is recognised.
+- Plug-ins that draw at a fixed screen angle, assuming north is straight up, are off by the north tilt away from the centre.
+- Straight lines between two map points are not great circles, but over the length of a sector line the difference is small.
