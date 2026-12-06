@@ -86,6 +86,15 @@
                     </StackPanel>
                 </CheckBox>
                 <Separator Margin="0" />
+                <CheckBox x:Name="StatusLineCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed"
+                          IsEnabled="{Binding IsChecked, ElementName=BorderlessCheck}">
+                    <StackPanel>
+                        <TextBlock Text="Hideable status line" />
+                        <TextBlock Style="{StaticResource Secondary}" FontSize="12"
+                                   Text="With a borderless window, EuroWrapper can hide the command line, or the whole status line with chat and tabs, in its airport windows. Commands still work there. Other EuroScope windows keep theirs." />
+                    </StackPanel>
+                </CheckBox>
+                <Separator Margin="0" />
                 <CheckBox x:Name="StereographicCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed">
                     <StackPanel>
                         <TextBlock Text="Globe-correct map (stereographic)" />
@@ -96,7 +105,7 @@
             </StackPanel>
         </Border>
         <TextBlock Margin="0,6,0,0" Style="{StaticResource Secondary}" FontSize="12"
-                   Text="Untick both and Apply to put back the original EuroScope.exe." />
+                   Text="Untick all and Apply to put back the original EuroScope.exe." />
 
         <Border x:Name="InfoBar" Margin="0,16,0,0" Padding="14,12" Visibility="Collapsed" BorderThickness="1"
                 BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"

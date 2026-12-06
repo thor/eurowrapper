@@ -46,6 +46,7 @@ public static class EuroScopeImage
     public static byte[] Apply(ReadOnlySpan<byte> original, Patches patches)
     {
         if (!IsOriginal(original)) throw new ArgumentException("Not the original EuroScope 3.2.3.2 image.", nameof(original));
+        if (!IsValid(patches)) throw new ArgumentException($"{patches} lacks a patch it requires.", nameof(patches));
         return PatchSites.Write(original.ToArray(), patches);
     }
 
@@ -57,6 +58,9 @@ public static class EuroScopeImage
         return ImageState.Modified;
     }
 
+    /// <summary>Every combination of patches that can be applied: each with the patches it requires.</summary>
     public static IEnumerable<Patches> Combinations() =>
-        Enumerable.Range(0, (int)Patches.All + 1).Select(i => (Patches)i);
+        Enumerable.Range(0, (int)Patches.All + 1).Select(i => (Patches)i).Where(IsValid);
+
+    public static bool IsValid(Patches patches) => PatchSites.IsValid(patches);
 }

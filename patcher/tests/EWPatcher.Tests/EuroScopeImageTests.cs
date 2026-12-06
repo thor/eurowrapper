@@ -47,6 +47,21 @@ public class EuroScopeImageTests
     }
 
     [Fact]
+    public void StatusLineComesOffWithoutTouchingBorderless()
+    {
+        var original = RealImage.Require();
+        var hideable = EuroScopeImage.Apply(original, Patches.Borderless | Patches.HideableStatusLine);
+        var borderless = EuroScopeImage.Apply(EuroScopeImage.ToOriginal(hideable)!, Patches.Borderless);
+
+        Assert.Equal(EuroScopeImage.Apply(original, Patches.Borderless), borderless);
+        Assert.Equal(hideable.Length, borderless.Length);
+    }
+
+    [Fact]
+    public void ApplyRefusesAStatusLineWithoutBorderless() =>
+        Assert.Throws<ArgumentException>(() => EuroScopeImage.Apply(RealImage.Require(), Patches.HideableStatusLine));
+
+    [Fact]
     public void PartlyPatchedFileIsModified()
     {
         var bytes = EuroScopeImage.Apply(RealImage.Require(), Patches.Borderless);

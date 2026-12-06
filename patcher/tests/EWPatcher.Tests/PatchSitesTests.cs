@@ -12,13 +12,43 @@ public class PatchSitesTests
     [Fact]
     public void SitesDoNotOverlap()
     {
-        var sites = EverySite.OrderBy(s => s.Offset).ToList();
+        // A patch may re-patch a site of the patch it requires; those count once.
+        var sites = EverySite.DistinctBy(s => s.Offset).OrderBy(s => s.Offset).ToList();
         for (var i = 1; i < sites.Count; i++)
         {
             var previous = sites[i - 1];
             Assert.True(previous.Offset + Math.Max(previous.Original.Length, previous.Patched.Length) <= sites[i].Offset,
                 $"{previous.Name} runs into {sites[i].Name}");
         }
+    }
+
+    [Fact]
+    public void OnlyAPatchItRequiresSharesASite()
+    {
+        var shared = PatchSites.Patches.SelectMany(p => p.Sites, (p, s) => (Patch: p, Site: s)).GroupBy(x => x.Site.Offset).Where(g => g.Count() > 1);
+        foreach (var group in shared)
+        {
+            var (first, later) = (group.First(), group.Skip(1).ToList());
+            Assert.All(later, x => Assert.True(x.Patch.Requires.HasFlag(first.Patch.Flag), $"{x.Patch.Flag} shares {x.Site.Name} with {first.Patch.Flag}"));
+            Assert.All(later, x => Assert.Equal(first.Site.Original, x.Site.Original));
+        }
+    }
+
+    [Fact]
+    public void ARequiredPatchComesFirst()
+    {
+        var patches = PatchSites.Patches.ToList();
+        foreach (var patch in patches)
+            Assert.All(patches.Where(p => patch.Requires.HasFlag(p.Flag)), required => Assert.True(patches.IndexOf(required) < patches.IndexOf(patch)));
+    }
+
+    [Theory]
+    [InlineData(Patches.HideableStatusLine)]
+    [InlineData(Patches.HideableStatusLine | Patches.Stereographic)]
+    public void ACombinationWithoutARequiredPatchIsRefused(Patches patches)
+    {
+        Assert.DoesNotContain(patches, EuroScopeImage.Combinations());
+        Assert.Throws<ArgumentException>(() => PatchSites.Write(new byte[PatchSites.OriginalSize], patches));
     }
 
     [Fact]
@@ -39,6 +69,7 @@ public class PatchSitesTests
     [Theory]
     [InlineData(Patches.None, 0)]
     [InlineData(Patches.Borderless, 0x400)]
+    [InlineData(Patches.Borderless | Patches.HideableStatusLine, 0x400)]
     [InlineData(Patches.Stereographic, 0x600)]
     [InlineData(Patches.All, 0x600)]
     public void AppendedSectionIsTheOnlyGrowth(Patches patches, int sectionSize)
@@ -59,20 +90,57 @@ public class PatchSitesTests
     public void EachPatchWritesOnlyItsOwnSitesAndCode()
     {
         var baseline = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.None);
-        var both = PatchSites.Write((byte[])baseline.Clone(), Patches.All);
-        var borderless = PatchSites.Write((byte[])baseline.Clone(), Patches.Borderless);
-        var stereographic = PatchSites.Write((byte[])baseline.Clone(), Patches.Stereographic);
+        var all = PatchSites.Write((byte[])baseline.Clone(), Patches.All);
 
-        // Together, each patch's bytes are what it writes alone; only the shared section's size differs.
+        // Together, each patch's bytes are what it writes with just the patches it requires, except
+        // where a later patch re-patches its site; only the shared section's size differs.
         foreach (var patch in PatchSites.Patches)
         {
-            var alone = patch.Flag == Patches.Borderless ? borderless : stereographic;
+            var alone = PatchSites.Write((byte[])baseline.Clone(), patch.Flag | patch.Requires);
             foreach (var site in patch.Sites)
-                Assert.Equal(alone.AsSpan(site.Offset, site.Patched.Length).ToArray(), both.AsSpan(site.Offset, site.Patched.Length).ToArray());
+            {
+                var last = EverySite.Last(s => s.Offset == site.Offset);
+                Assert.Equal(site.Patched, alone.AsSpan(site.Offset, site.Patched.Length).ToArray());
+                Assert.Equal(last.Patched, all.AsSpan(site.Offset, site.Patched.Length).ToArray());
+            }
             var code = PatchSection.FileOffset + patch.SectionOffset;
-            Assert.Equal(patch.SectionCode, both.AsSpan(code, patch.SectionCode.Length).ToArray());
+            Assert.Equal(patch.SectionCode, all.AsSpan(code, patch.SectionCode.Length).ToArray());
             Assert.Equal(patch.SectionCode, alone.AsSpan(code, patch.SectionCode.Length).ToArray());
         }
+    }
+
+    [Theory]
+    [InlineData(Patches.Borderless, "00D07800")]
+    [InlineData(Patches.Borderless | Patches.HideableStatusLine, "A0D37800")]
+    [InlineData(Patches.All, "A0D37800")]
+    public void TheWindowProcSlotPointsAtTheOutermostHook(Patches patches, string slot)
+    {
+        var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], patches);
+        Assert.Equal(Convert.FromHexString(slot), bytes.AsSpan(0x17A110, 4).ToArray());
+    }
+
+    [Fact]
+    public void StatusLineHooksCallTheirCaves()
+    {
+        // .text maps file offset + 0x400C00 to its VA; .esrsz starts at VA 0x78D000.
+        var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Borderless | Patches.HideableStatusLine);
+        foreach (var (offset, cave) in new[] { (0x48489, 0x310), (0x3CEB0, 0x340), (0x34C26, 0x370) })
+        {
+            Assert.Equal(0xE8, bytes[offset]);
+            var target = offset + 0x400C00 + 5 + BitConverter.ToInt32(bytes, offset + 1);
+            Assert.Equal(PatchSection.Va + cave, target);
+            Assert.NotEqual(0, bytes[PatchSection.FileOffset + cave]);
+        }
+    }
+
+    [Fact]
+    public void StatusLineEntryChainsToTheBorderlessPreHook()
+    {
+        // jne rel32 at +0x3A8 goes on to the pre-hook at +0x000 for every message but 0xBE57.
+        var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Borderless | Patches.HideableStatusLine);
+        var jne = PatchSection.FileOffset + 0x3A8;
+        Assert.Equal([0x0F, 0x85], bytes[jne..(jne + 2)]);
+        Assert.Equal(0, 0x3A8 + 6 + BitConverter.ToInt32(bytes, jne + 2));
     }
 
     [Theory]

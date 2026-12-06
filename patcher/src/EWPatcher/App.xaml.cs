@@ -20,7 +20,8 @@ public partial class App : Application
             Shutdown((int)Applier.Run(request.Exe, request.Patches).Exit);
             return;
         }
-        MessageBox.Show("Usage: EWPatcher.exe [--apply None|Borderless|Stereographic|Borderless,Stereographic [--path <EuroScope.exe>]]",
+        MessageBox.Show("Usage: EWPatcher.exe [--apply None|<patch>,<patch>... [--path <EuroScope.exe>]]\n\n"
+            + "Patches: Borderless, Stereographic, HideableStatusLine (needs Borderless).",
             AppInfo.Title, MessageBoxButton.OK, MessageBoxImage.Information);
         Shutdown((int)ApplyExit.Usage);
     }
@@ -38,6 +39,6 @@ public partial class App : Application
             }
         }
         // Flags parse as a comma-separated list: "Borderless,Stereographic".
-        return args.Length % 2 == 0 && Enum.TryParse<Patches>(patches, ignoreCase: true, out var p) && Patches.All.HasFlag(p) ? (exe, p) : null;
+        return args.Length % 2 == 0 && Enum.TryParse<Patches>(patches, ignoreCase: true, out var p) && EuroScopeImage.IsValid(p) ? (exe, p) : null;
     }
 }

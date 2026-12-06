@@ -9,18 +9,25 @@ public enum Patches
     Borderless = 1,
     /// <summary>The map is drawn with a stereographic projection (<see cref="StereographicPatch"/>).</summary>
     Stereographic = 2,
-    All = Borderless | Stereographic,
+    /// <summary>
+    /// The EW plug-in can hide the status line per window (<see cref="HideableStatusLinePatch"/>);
+    /// needs <see cref="Borderless"/>.
+    /// </summary>
+    HideableStatusLine = 4,
+    All = Borderless | Stereographic | HideableStatusLine,
 }
 
 /// <summary>Bytes at a file offset in EuroScope.exe 3.2.3.2, as the original has them and as a patch writes them.</summary>
 internal sealed record Site(string Name, int Offset, byte[] Original, byte[] Patched);
 
 /// <summary>
-/// One patch, independent of the others: the sites it changes in place, and the code it keeps in
-/// EW's appended section at <see cref="SectionOffset"/>, which no other patch uses.
-/// <see cref="PatchSection"/> adds the section for whichever patches are applied.
+/// One patch: the sites it changes in place, and the code it keeps in EW's appended section at
+/// <see cref="SectionOffset"/>, which no other patch uses. <see cref="PatchSection"/> adds the
+/// section for whichever patches are applied. A patch is independent of the others unless it
+/// <see cref="Requires"/> one; it may then also re-patch a site of that one (it comes later in
+/// <see cref="PatchSites.Patches"/>, so its bytes win).
 /// </summary>
-internal sealed record Patch(Patches Flag, IReadOnlyList<Site> Sites, int SectionOffset, byte[] SectionCode)
+internal sealed record Patch(Patches Flag, IReadOnlyList<Site> Sites, int SectionOffset, byte[] SectionCode, Patches Requires = Patches.None)
 {
     public int SectionEnd => SectionOffset + SectionCode.Length;
 
