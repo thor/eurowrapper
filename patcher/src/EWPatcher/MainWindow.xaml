@@ -1,6 +1,7 @@
-﻿<Window x:Class="EWPatcher.MainWindow"
+<Window x:Class="EWPatcher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Icon="EW-patcher.ico"
         Width="560" SizeToContent="Height" ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen">
     <Window.Resources>

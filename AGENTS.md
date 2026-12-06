@@ -1,6 +1,6 @@
 # EuroWrapper (EW)
 
-Lays out one EuroScope 3.2.3.2 window per airport around a main window on the user's 3440×1440 ultrawide, at one common scale (px per metre). Pieces: `toolbar/` (C# .NET 10: `EWLayout.Core` engine, `EWToolbar.exe` WPF toolbar, `EWLayout.exe` command line), `plugin/` (C++ EuroScope plug-in, built by `plugin\build.cmd`), `patcher/` (C# WPF app, `EWPatcher.exe`, that patches `EuroScope.exe` so its window resizes; the user applies it). Tasks: `mise tasks` (they run in `cmd`; the project has no PowerShell). Each tool lives in its own top-level folder with its own build; new tools get one too.
+Lays out one EuroScope 3.2.3.2 window per airport around a main window on the user's 3440×1440 ultrawide, at one common scale (px per metre). Pieces: `toolbar/` (C# .NET 10: `EWLayout.Core` engine, `EWToolbar.exe` WPF toolbar, `EWLayout.exe` command line), `plugin/` (C++ EuroScope plug-in, built by `plugin\build.cmd`), `patcher/` (C# WPF app, `EWPatcher.exe`, that patches `EuroScope.exe` so its window resizes; the user applies it), `logo/` (SVG sources of `EW-logo`, `EW-patcher` and `EW-toolbar`, the small-size variant; `mise run logo` renders the committed `.png`/`.ico` with resvg). Tasks: `mise tasks` (they run in `cmd`; the project has no PowerShell). Each tool lives in its own top-level folder with its own build; new tools get one too.
 
 ## The user's EuroScope session is live
 

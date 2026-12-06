@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:core="clr-namespace:EWLayout.Core;assembly=EWLayout.Core"
-        Title="EW toolbar"
+        Title="EW toolbar" Icon="EW-toolbar.ico"
         WindowStyle="None" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         Topmost="True" ShowInTaskbar="True" FontSize="12"
         Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
@@ -85,13 +85,12 @@
     </Window.Resources>
 
     <StackPanel Orientation="Horizontal" Margin="3">
-        <!-- "EW" is a button: a click expands or collapses the toolbar, a drag moves it. -->
+        <!-- The logo is a button: a click expands or collapses the toolbar, a drag moves it. -->
         <Border x:Name="Grip" Width="32" Height="24" Cursor="Hand" CornerRadius="{DynamicResource ControlCornerRadius}"
                 Background="{DynamicResource ControlFillColorDefaultBrush}"
                 ToolTip="EuroWrapper. Click to show or hide the toolbar, drag to move it, right-click for the menu."
                 MouseLeftButtonDown="Grip_MouseLeftButtonDown" MouseMove="Grip_MouseMove" MouseLeftButtonUp="Grip_MouseLeftButtonUp">
-            <TextBlock Text="EW" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            <Image Source="EW-toolbar.png" Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" />
             <Border.ContextMenu>
                 <ContextMenu>
                     <MenuItem Header="Apply layout" Command="{Binding ApplyCommand}" />

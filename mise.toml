@@ -3,6 +3,7 @@
 
 [tools]
 dotnet = "10"
+"github:linebender/resvg" = "0.50"
 
 [tasks.build]
 description = "Build the EuroScope plug-in (plugin/bin/EWPlugin.dll)"
@@ -66,6 +67,11 @@ run = "toolbar\\bin\\EWLayout.exe"
 description = "Close every EW EuroScope window (only windows EW started)"
 depends = ["build:toolbar"]
 run = "toolbar\\bin\\EWLayout.exe --stop"
+
+[tasks.logo]
+description = "Render logo/EW-*.svg to the committed .png and .ico files"
+run = "dotnet run logo/EWLogo.cs -- logo"
+sources = ["logo/*.svg", "logo/EWLogo.cs"]
 
 [tasks.clean]
 description = "Remove plug-in, toolbar and patcher build output"

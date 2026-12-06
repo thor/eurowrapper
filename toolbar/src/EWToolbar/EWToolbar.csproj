@@ -4,6 +4,7 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>..\app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\..\logo\EW-toolbar.ico</ApplicationIcon>
     <AssemblyTitle>EuroWrapper toolbar</AssemblyTitle>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <!--
@@ -20,6 +21,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\EWLayout.Core\EWLayout.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The window's icon and the grip's image; ApplicationIcon only reaches the exe. -->
+    <Resource Include="..\..\..\logo\EW-toolbar.ico" Link="EW-toolbar.ico" />
+    <Resource Include="..\..\..\logo\EW-toolbar.png" Link="EW-toolbar.png" />
   </ItemGroup>
 
   <Import Project="..\Plugin.targets" />

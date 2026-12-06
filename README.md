@@ -1,3 +1,5 @@
+<img src="logo/EW-logo.png" alt="EuroWrapper logo" width="128" align="right">
+
 # EuroWrapper
 
 EuroWrapper turns one wide monitor into a ground controller's workstation for EuroScope. It opens a main radar window in the middle and one window per airport around it, sizes every window to fit its airport, and keeps them all at the same scale. A small toolbar lets you change the set of airports at any time.
