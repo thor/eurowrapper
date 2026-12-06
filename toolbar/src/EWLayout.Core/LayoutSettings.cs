@@ -88,8 +88,9 @@ public sealed record LayoutSettings
     ];
 
     /// <summary>
-    /// Airport windows keep the chat area closed: level 0 is "Do not show it", so no message opens
-    /// a chat handler there (the main window still shows them all). Their METAR panel sits in the
+    /// Airport windows set every chat handler to level 0 (no confirmation, no flashing; the main
+    /// window keeps the user's levels). Tested live: this doesn't keep the chat area closed, which
+    /// opens at startup on the selected "Message" handler whatever the levels. Their METAR panel sits in the
     /// top right corner, just below EuroScope's toolbar; EuroScope keeps a panel inside the window,
     /// so a large X puts it against the right edge.
     /// </summary>

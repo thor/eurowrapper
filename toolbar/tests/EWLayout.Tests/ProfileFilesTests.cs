@@ -45,7 +45,7 @@ public sealed class ProfileFilesTests : IDisposable
     }
 
     [Fact]
-    public void AirportWindowsShowNoChatHandlers()
+    public void AirportWindowsSetEveryChatHandlerLevelToZero()
     {
         var general = _box.Read(@"Settings\General.txt");
         var prf = WriteTest(_box.Settings);
