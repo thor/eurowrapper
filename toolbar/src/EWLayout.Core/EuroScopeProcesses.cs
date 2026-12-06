@@ -48,8 +48,9 @@ public sealed class EuroScopeProcesses : IInstanceFinder
     /// <summary>
     /// Starts EuroScope with a profile, without administrator rights. EuroScope's manifest asks for
     /// elevation; the RunAsInvoker compatibility layer runs it at the caller's level instead, which
-    /// also lets this unelevated process move it and post keys to it. EuroScope then logs a
-    /// harmless error that it can't write ipaddr.txt in its program folder.
+    /// also lets this unelevated process move it and post keys to it. It runs in the profile folder
+    /// (%APPDATA%\EuroScope), where it can write the files it keeps beside it (such as ipaddr.txt);
+    /// in its read-only program folder it logs errors for each.
     /// </summary>
     public static Process Start(LayoutSettings s, string profile)
     {
@@ -62,7 +63,7 @@ public sealed class EuroScopeProcesses : IInstanceFinder
                 var start = new ProcessStartInfo(s.EuroScope)
                 {
                     UseShellExecute = true,
-                    WorkingDirectory = Path.GetDirectoryName(s.EuroScope)!,
+                    WorkingDirectory = s.DataFolder,
                 };
                 start.ArgumentList.Add(profile);
                 return Process.Start(start) ?? throw new LayoutException($"EuroScope did not start for {profile}.");

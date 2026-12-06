@@ -67,7 +67,42 @@ public sealed record LayoutSettings
     /// (such as "SECTOR LIST").
     /// </summary>
     public IReadOnlyList<string> AirportLists { get; init; } = ["METAR"];
+    /// <summary>
+    /// Settings airport windows change in their copies of the profile's settings files. Keyed by
+    /// airport: "*" applies to every airport window; an ICAO adds to it, and null there keeps the
+    /// profile's own value. Inside, the file by the profile's Settingsfile key ("GENERAL" for the
+    /// plain Settingsfile line, "SCREEN", "PLUGINS", ...), then "name": "value" for each
+    /// top-level "name:value" line. An airport with its own entry gets its own copies.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>>> AirportSettings { get; init; } = DefaultAirportSettings;
     public bool NoPlugin { get; init; }
+
+    // Every chat handler's display level (General settings, "Chat handlers display levels").
+    private static readonly string[] MessageLevels =
+    [
+        "m_MessageInfoLevel", "m_MessageWarningLevel", "m_MessageErrorLevel", "m_ServerMessageLevel",
+        "m_AtcMessageLevel", "m_BroadcastMessageLevel", "m_SupMessageLevel", "m_AtisMessageLevel",
+        "m_PrivateMessageLevel", "m_FreqMessageLevel", "m_PointOutLevel", "m_HandoffRequestLevel",
+        "m_HandoffAcceptLevel", "m_HandoffRefuseLevel", "m_CoordinationRequestLevel",
+        "m_CoordinationAcceptLevel", "m_CoordinationRefuseLevel",
+    ];
+
+    /// <summary>
+    /// Airport windows set every chat handler to level 0 (no confirmation, no flashing; the main
+    /// window keeps the user's levels). Tested live: this doesn't keep the chat area closed, which
+    /// opens at startup on the selected "Message" handler whatever the levels. Their METAR panel sits in the
+    /// top right corner, just below EuroScope's toolbar; EuroScope keeps a panel inside the window,
+    /// so a large X puts it against the right edge.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>>> DefaultAirportSettings { get; } =
+        new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>>>
+        {
+            ["*"] = new Dictionary<string, IReadOnlyDictionary<string, string?>>
+            {
+                ["GENERAL"] = MessageLevels.Select(k => (k, (string?)"0")).Append(("m_NeverCloseFreqChat", "0")).ToDictionary(),
+                ["SCREEN"] = new Dictionary<string, string?> { ["m_MetarListX"] = "10000", ["m_MetarListY"] = "24" },
+            },
+        };
 
     [JsonIgnore] public string DataFolder => System.IO.Path.GetDirectoryName(Profile)!;
     [JsonIgnore] public string EffectiveMainProfile => MainProfile ?? Profile;

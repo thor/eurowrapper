@@ -127,8 +127,25 @@ EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDA
 | `MarginMeters` | Extra space around each airport. |
 | `MainWidthFraction` | The main window's width in *Compact* mode, and its minimum width in *Fill* mode (0.1 to 0.9). |
 | `AirportLists` | The lists airport windows show: EuroScope list names (such as `DEP` or `SIL`), screen panels (`METAR`, `CONTROLLERS`, `AIRCRAFT`) and plug-in list titles (such as `SECTOR LIST`). Default: `["METAR"]`. |
+| `AirportSettings` | EuroScope settings airport windows change, per airport (see below). Default: chat handler display levels 0, METAR panel in the top right corner. |
 | `NoPlugin` | `true` frames airport windows without the plug-in. |
 | `EuroScope`, `PluginPath` | Where `EuroScope.exe` and `EWPlugin.dll` are. |
+
+### Airport window settings
+
+Airport windows use copies of your profile's settings files, so they can differ from the main window. `AirportSettings` lists the changes: `"*"` applies to every airport window, and an ICAO adds changes for one airport (`null` keeps your profile's own value). Inside, each file is named by its key in the profile: `GENERAL` for the `Settingsfile` line, then `SCREEN`, `PLUGINS`, `TAGS` and so on. Each `"name": "value"` replaces the file's `name:value` line, or adds it. The default sets every chat handler's display level in `GENERAL` (`m_MessageInfoLevel`, `m_FreqMessageLevel`, `m_PrivateMessageLevel` and the rest) to `0`, so messages there need no confirmation and don't flash. The chat area still opens when a window starts; press Esc to collapse it. It also sets `m_NeverCloseFreqChat` to `0`, and puts the METAR panel in the top right corner with `m_MetarListX` `10000` and `m_MetarListY` `24` in `SCREEN`. Your main window keeps your own settings.
+
+Setting `AirportSettings` replaces the whole default, so copy the parts you want to keep. This example keeps only the METAR position for every airport, and lets ENGM's window show frequency chat:
+
+```json
+{
+  "AirportSettings": {
+    "*":    { "SCREEN": { "m_MetarListX": "10000", "m_MetarListY": "24" },
+              "GENERAL": { "m_PrivateMessageLevel": "0" } },
+    "ENGM": { "GENERAL": { "m_PrivateMessageLevel": null, "m_FreqMessageLevel": "4" } }
+  }
+}
+```
 
 The window measurements (`ToolbarHeight`, `MessageAreaHeight`, `CommandBarHeight`, `ChatTabsHeight`, `MinWidth`, `MinHeight`, `Gap`, `TopReserve`, `StartupTimeoutSeconds`) are documented in `toolbar\src\EWLayout.Core\LayoutSettings.cs`. A misspelt setting is reported instead of ignored.
 
