@@ -3,15 +3,17 @@ using System.Security.Cryptography;
 namespace EWPatcher.Core;
 
 /// <summary>What the patcher can write.</summary>
-public enum PatchMode { Original, Borderless, Framed }
+public enum PatchMode { Original, Borderless }
 
 /// <summary>What a file turned out to be.</summary>
 public enum ImageState
 {
     Original,
     Borderless,
-    Framed,
-    /// <summary>EuroScope 3.2.3.2, but its patch sites match no mode (an interrupted write, or another tool).</summary>
+    /// <summary>
+    /// EuroScope 3.2.3.2, but its patch sites match no mode: an interrupted write, another tool, or
+    /// the Framed mode earlier versions offered.
+    /// </summary>
     Modified,
     /// <summary>Not EuroScope 3.2.3.2, original or patched.</summary>
     Unsupported,
@@ -55,7 +57,6 @@ public static class EuroScopeImage
     {
         PatchMode.Original => ImageState.Original,
         PatchMode.Borderless => ImageState.Borderless,
-        PatchMode.Framed => ImageState.Framed,
         _ => throw new ArgumentOutOfRangeException(nameof(mode)),
     };
 }

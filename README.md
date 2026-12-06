@@ -38,8 +38,7 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
    ```
 
    Or run `patcher\bin\EWPatcher.exe` once `mise run build:patcher` has built it. The patcher shows whether `EuroScope.exe` is patched. Close EuroScope, pick a window style and press Apply, then approve the Windows administrator prompt.
-   - **Borderless** (recommended): no Windows title bar. You drag the window by EuroScope's own title bar.
-   - **Framed**: the standard Windows title bar.
+   - **Borderless**: resizable, with no Windows title bar. You drag the window by EuroScope's own title bar.
    - **Original**: removes the patch.
 
    The patcher only changes the original 3.2.3.2 file, or one it patched itself. The first time it patches, it keeps the original as `EuroScope.exe.orig`.

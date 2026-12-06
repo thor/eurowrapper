@@ -20,10 +20,7 @@ public class PatchSitesTests
     public void EveryInPlaceSiteKeepsItsLength()
     {
         foreach (var site in PatchSites.All.Where(s => s.Offset < PatchSites.OriginalSize))
-        {
-            Assert.Equal(site.Original.Length, site.BytesFor(PatchMode.Borderless).Length);
-            Assert.Equal(site.Original.Length, site.BytesFor(PatchMode.Framed).Length);
-        }
+            Assert.Equal(site.Original.Length, site.Borderless.Length);
     }
 
     [Fact]
@@ -35,7 +32,6 @@ public class PatchSitesTests
 
     [Theory]
     [InlineData(PatchMode.Borderless)]
-    [InlineData(PatchMode.Framed)]
     public void ResettingSitesUndoesAMode(PatchMode mode)
     {
         var random = new byte[PatchSites.OriginalSize];

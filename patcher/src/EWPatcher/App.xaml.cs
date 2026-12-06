@@ -20,7 +20,7 @@ public partial class App : Application
             Shutdown((int)Applier.Run(request.Exe, request.Mode).Exit);
             return;
         }
-        MessageBox.Show("Usage: EWPatcher.exe [--apply Original|Borderless|Framed [--path <EuroScope.exe>]]",
+        MessageBox.Show("Usage: EWPatcher.exe [--apply Original|Borderless [--path <EuroScope.exe>]]",
             "EuroScope resize patch", MessageBoxButton.OK, MessageBoxImage.Information);
         Shutdown((int)ApplyExit.Usage);
     }

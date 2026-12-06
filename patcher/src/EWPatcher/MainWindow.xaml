@@ -57,17 +57,9 @@
             <StackPanel>
                 <RadioButton x:Name="BorderlessRadio" Style="{StaticResource ModeCard}" Checked="Mode_Checked">
                     <StackPanel>
-                        <TextBlock Text="Borderless (recommended)" />
+                        <TextBlock Text="Borderless" />
                         <TextBlock Style="{StaticResource Secondary}" FontSize="12"
                                    Text="Resizable, square corners, no Windows title bar. Drag the window by EuroScope's own title bar." />
-                    </StackPanel>
-                </RadioButton>
-                <Separator Margin="0" />
-                <RadioButton x:Name="FramedRadio" Style="{StaticResource ModeCard}" Checked="Mode_Checked">
-                    <StackPanel>
-                        <TextBlock Text="Framed" />
-                        <TextBlock Style="{StaticResource Secondary}" FontSize="12"
-                                   Text="Resizable, with the standard Windows title bar and frame." />
                     </StackPanel>
                 </RadioButton>
                 <Separator Margin="0" />

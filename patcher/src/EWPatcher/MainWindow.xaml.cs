@@ -30,7 +30,6 @@ public partial class MainWindow : Window
 
     private PatchMode? SelectedMode =>
         BorderlessRadio.IsChecked == true ? PatchMode.Borderless
-        : FramedRadio.IsChecked == true ? PatchMode.Framed
         : OriginalRadio.IsChecked == true ? PatchMode.Original
         : null;
 
@@ -52,12 +51,8 @@ public partial class MainWindow : Window
         if (_state != _shownState)
         {
             _shownState = _state;
-            // Offer the recommended change on an unpatched file; on a patched one, start from what it is.
-            (_state switch
-            {
-                ImageState.Framed => FramedRadio,
-                _ => BorderlessRadio,
-            }).IsChecked = true;
+            // Offer the patch on an unpatched or damaged file; on a patched one, Apply stays off until Original is picked.
+            BorderlessRadio.IsChecked = true;
         }
         ShowState();
         ShowInfo();
@@ -70,8 +65,7 @@ public partial class MainWindow : Window
         {
             ImageState.Original => (Severity.Info, "EuroScope 3.2.3.2 · not patched"),
             ImageState.Borderless => (Severity.Success, "EuroScope 3.2.3.2 · Borderless patch"),
-            ImageState.Framed => (Severity.Success, "EuroScope 3.2.3.2 · Framed patch"),
-            ImageState.Modified => (Severity.Warning, "EuroScope 3.2.3.2 · partly patched. Apply a style to repair it."),
+            ImageState.Modified => (Severity.Warning, "EuroScope 3.2.3.2 · patched differently. Apply to repair it."),
             ImageState.Unsupported => (Severity.Error, "Not EuroScope 3.2.3.2. The patch only supports that version."),
             _ => (Severity.Error, _readError ?? "Can't read the file."),
         };
@@ -121,7 +115,7 @@ public partial class MainWindow : Window
     private void UpdateApply()
     {
         ApplyButton.IsEnabled = !_busy && !_euroScopeRunning
-            && _state is ImageState.Original or ImageState.Borderless or ImageState.Framed or ImageState.Modified
+            && _state is ImageState.Original or ImageState.Borderless or ImageState.Modified
             && SelectedMode is { } mode && EuroScopeImage.ToState(mode) != _state;
         ApplyText.Text = _busy ? "Applying…" : "Apply";
     }

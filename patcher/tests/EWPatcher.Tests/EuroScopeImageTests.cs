@@ -11,7 +11,6 @@ public class EuroScopeImageTests
     [Theory]
     [InlineData(PatchMode.Original)]
     [InlineData(PatchMode.Borderless)]
-    [InlineData(PatchMode.Framed)]
     public void EachModeIsDetectedAndUndone(PatchMode mode)
     {
         var original = RealImage.Require();
@@ -22,11 +21,16 @@ public class EuroScopeImageTests
     }
 
     [Fact]
-    public void ModesSwitchWithoutPassingThroughOriginal()
+    public void FileFromTheRetiredFramedModeIsRepairable()
     {
+        // Framed was Borderless with a captioned dialog style and the vtable left alone.
         var original = RealImage.Require();
-        var framed = EuroScopeImage.Apply(EuroScopeImage.ToOriginal(EuroScopeImage.Apply(original, PatchMode.Borderless))!, PatchMode.Framed);
-        Assert.Equal(EuroScopeImage.Apply(original, PatchMode.Framed), framed);
+        var framed = EuroScopeImage.Apply(original, PatchMode.Borderless);
+        Convert.FromHexString("4000CF80").CopyTo(framed, 0x357CF4);
+        Convert.FromHexString("3AC05300").CopyTo(framed, 0x17A110);
+
+        Assert.Equal(ImageState.Modified, EuroScopeImage.Detect(framed));
+        Assert.Equal(original, EuroScopeImage.ToOriginal(framed));
     }
 
     [Fact]

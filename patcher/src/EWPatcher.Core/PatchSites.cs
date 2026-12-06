@@ -27,18 +27,13 @@ namespace EWPatcher.Core;
          title-bar area), it starts a native window move (ReleaseCapture +
          WM_NCLBUTTONDOWN/HTCAPTION), then posts WM_LBUTTONUP back to the radar window.
     All code uses relative calls or position-independent IAT access, so it is ASLR-safe.
-
-  Framed leaves the vtable alone, so the WindowProc hooks stay unused and Windows draws its own
-  frame with rounded corners.
 */
-internal sealed record Site(string Name, int Offset, byte[] Original, byte[] Borderless, byte[]? Framed = null)
+internal sealed record Site(string Name, int Offset, byte[] Original, byte[] Borderless)
 {
-    // Framed differs from Borderless only where it says so.
     public byte[] BytesFor(PatchMode mode) => mode switch
     {
         PatchMode.Original => Original,
         PatchMode.Borderless => Borderless,
-        PatchMode.Framed => Framed ?? Borderless,
         _ => throw new ArgumentOutOfRangeException(nameof(mode)),
     };
 }
@@ -58,7 +53,7 @@ internal static class PatchSites
 
     public static readonly IReadOnlyList<Site> All =
     [
-        new("Dialog 130 style", 0x357CF4, Hex("40000080"), Hex("40000780"), Framed: Hex("4000CF80")),
+        new("Dialog 130 style", 0x357CF4, Hex("40000080"), Hex("40000780")),
         new("OnSize -> stub call", 0x48573, Hex("E898D40100"), Hex("E8F84C0000")),
         new("Preset uses client width", 0x3BEA7, Hex("742A"), Hex("7412")),
         new("Stub: toolbar width notify", 0x4D270, Fill(0xCC, 22),
@@ -66,7 +61,7 @@ internal static class PatchSites
         new("Cave: WindowProc hook", 0x15E130, Fill(0x00, 185), Hex(
             "5589E583EC3053565789CEE8000000005B81EB40ED150031FF817D0883000000750E397D0C74098B7D108B4F04894DD0FF7510FF750CFF750889F1E8CAD2FDFF85FF7423508D45D4C7002C00000050FF7620FF931CF4150058837DDC0374538B4DD0894F04EB4B817D0884000000754283F801753D8D4DD451FF7620FF93FCF3150031C0400FBF4D128B55D883C20639D17D1FB00C0FBF4D108B55D483C21039D17D0340EB0C8B55DC83EA1039D17C02B00E5F5E5BC9C20C00")),
         new(".text VirtualSize", 0x218, Hex("21DD1500"), Hex("E9DD1500")),
-        new("vtable WindowProc", 0x17A110, Hex("3AC05300"), Hex("00D07800"), Framed: Hex("3AC05300")),
+        new("vtable WindowProc", 0x17A110, Hex("3AC05300"), Hex("00D07800")),
         new("NumberOfSections", 0x11E, Hex("0500"), Hex("0600")),
         new("SizeOfImage", 0x168, Hex("00D03800"), Hex("00E03800")),
         new("Section header .esrsz", 0x2D8, Fill(0x00, 40),

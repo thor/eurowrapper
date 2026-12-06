@@ -28,10 +28,6 @@ public sealed class PatchFileTests : IDisposable
         var original = RealImage.Require();
         File.WriteAllBytes(Exe, EuroScopeImage.Apply(original, PatchMode.Borderless));
 
-        Assert.Equal(WriteResult.Written, PatchFile.Write(Exe, PatchMode.Framed));
-        Assert.Equal(ImageState.Framed, PatchFile.Inspect(Exe));
-        Assert.False(File.Exists(Backup));
-
         Assert.Equal(WriteResult.Written, PatchFile.Write(Exe, PatchMode.Original));
         Assert.Equal(original, File.ReadAllBytes(Exe));
         Assert.False(File.Exists(Backup));
