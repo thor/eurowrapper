@@ -14,7 +14,8 @@ public static partial class ProfileFiles
     /// <summary>
     /// Writes "EW &lt;ICAO&gt;.prf" and "EW\EW &lt;ICAO&gt; GROUND.asr" for each planned airport: the
     /// ASR's WINDOWAREA frames the airport at the plan's scale, and the profile opens that ASR at
-    /// startup (RecentFiles/Recent1) and on fast key 1. Returns each airport's profile path.
+    /// startup (RecentFiles/Recent1) and on fast key 1. The profile uses copies of the settings files
+    /// with AirportLists and AirportSettings applied. Returns each airport's profile path.
     /// </summary>
     public static IReadOnlyDictionary<string, string> WriteAirportFiles(LayoutSettings s, LayoutPlan plan, IProgress<string> progress)
     {
@@ -25,12 +26,15 @@ public static partial class ProfileFiles
         var asrLines = Latin1.ReadAllLines(s.Asr);
         var profileLines = Latin1.ReadAllLines(s.Profile);
         var pluginLines = s.UsePlugin ? InstallPlugin(s, asrLines, profileLines, progress) : [];
-        var listLines = WriteListSettings(s, profileLines, "airport", s.AirportLists);
-        var replaced = listLines.Select(l => l.Split('\t')[1]).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        profileLines = [.. profileLines.Where(l => SettingKey().Match(l) is not { Success: true } m || !replaced.Contains(m.Groups[1].Value)), .. listLines];
+        var settingsByCopy = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var a in plan.Airports)
         {
+            var (copy, overrides) = AirportOverrides(s, a.Icao);
+            if (!settingsByCopy.TryGetValue(copy, out var settingsLines))
+                settingsByCopy[copy] = settingsLines = WriteSettingsCopies(s, profileLines, copy, s.AirportLists, overrides, progress);
+            var replaced = settingsLines.Select(l => l.Split('\t')[1]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
             var area = Framing.Area(a.Frame, plan.Scale, a.Place.W, a.Place.H - s.CommandBarHeight);
             var windowArea = "WINDOWAREA:" + string.Join(':', new[] { area.MinLat, area.MinLon, area.MaxLat, area.MaxLon }
                 .Select(v => v.ToString("F6", CultureInfo.InvariantCulture)));
@@ -49,7 +53,8 @@ public static partial class ProfileFiles
             var rel = Relative(s, asrFile);
             var prf = Path.Combine(s.DataFolder, $"{Prefix} {a.Icao}.prf");
             Latin1.WriteAllLines(prf, [
-                .. profileLines.Where(l => !StartupAsr().IsMatch(l)),
+                .. profileLines.Where(l => !StartupAsr().IsMatch(l) && (SettingKey().Match(l) is not { Success: true } m || !replaced.Contains(m.Groups[1].Value))),
+                .. settingsLines,
                 $"RecentFiles\tRecent1\t{rel}",
                 $"ASRFastKeys\t1\t{rel}",
                 .. pluginLines]);
@@ -109,45 +114,58 @@ public static partial class ProfileFiles
     private static readonly (string Panel, string Flag)[] ScreenPanels =
         [("METAR", "m_METARList"), ("CONTROLLERS", "m_ShowControllers"), ("AIRCRAFT", "m_ShowAircraft")];
 
+    /// <summary>The plain "Settingsfile" line, named in <see cref="LayoutSettings.AirportSettings"/>.</summary>
+    private const string GeneralKey = "GENERAL";
+
     /// <summary>
-    /// Writes "EW &lt;name&gt; ..." copies of the profile's list, plug-in and screen settings files in
-    /// which only the lists named in <paramref name="show"/> are visible, and returns the profile
-    /// lines that use them. The SDK can't show or hide lists, so the copies do:
-    /// EuroScope's lists have "m_Visible" inside each list section (SIL, DEP, ...) of the
-    /// Settingsfile&lt;LIST&gt; files; plug-in lists are "&lt;plug-in&gt;:ACList/&lt;title&gt;/m_Visible" in
-    /// SettingsfilePLUGINS; screen panels are flags in SettingsfileSCREEN.
+    /// The settings an airport window changes, by settings file key: "*" overlaid with the
+    /// airport's own entry, whose nulls drop a "*" value. Copy is the name its settings copies
+    /// carry: "airport" when shared by every airport without an entry, else the ICAO.
     /// </summary>
-    internal static string[] WriteListSettings(LayoutSettings s, string[] profileLines, string name, IEnumerable<string> show)
+    internal static (string Copy, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Overrides) AirportOverrides(LayoutSettings s, string icao)
+    {
+        var merged = new Dictionary<string, Dictionary<string, string?>>(StringComparer.OrdinalIgnoreCase);
+        void Overlay(IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>> files)
+        {
+            foreach (var (file, values) in files)
+            {
+                if (!merged.TryGetValue(file, out var target)) merged[file] = target = new(StringComparer.OrdinalIgnoreCase);
+                foreach (var (name, value) in values) target[name] = value;
+            }
+        }
+
+        var all = s.AirportSettings.FirstOrDefault(e => e.Key == "*").Value;
+        var own = s.AirportSettings.FirstOrDefault(e => e.Key.Equals(icao, StringComparison.OrdinalIgnoreCase)).Value;
+        if (all is not null) Overlay(all);
+        if (own is not null) Overlay(own);
+        var overrides = merged.ToDictionary(
+            f => f.Key,
+            f => (IReadOnlyDictionary<string, string>)f.Value.Where(v => v.Value is not null).ToDictionary(v => v.Key, v => v.Value!, StringComparer.OrdinalIgnoreCase),
+            StringComparer.OrdinalIgnoreCase);
+        return (own is null ? "airport" : icao.ToUpperInvariant(), overrides);
+    }
+
+    /// <summary>
+    /// Writes "EW &lt;name&gt; ..." copies of the profile's settings files and returns the profile lines
+    /// that use them. The SDK can't show or hide lists or change settings, so the copies do. Only the
+    /// lists named in <paramref name="show"/> are visible: EuroScope's lists have "m_Visible" inside
+    /// each list section (SIL, DEP, ...) of the Settingsfile&lt;LIST&gt; files; plug-in lists are
+    /// "&lt;plug-in&gt;:ACList/&lt;title&gt;/m_Visible" in SettingsfilePLUGINS; screen panels are flags in
+    /// SettingsfileSCREEN. Each of <paramref name="overrides"/> replaces a top-level "name:value"
+    /// line of its file, or is added at the top when the file has none.
+    /// </summary>
+    internal static string[] WriteSettingsCopies(LayoutSettings s, string[] profileLines, string name, IEnumerable<string> show,
+                                                 IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> overrides, IProgress<string> progress)
     {
         var visible = show.Select(l => l.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var m in profileLines.Select(l => SettingsFile().Match(l)).Where(m => m.Success))
-            sources[m.Groups[1].Value] = m.Groups[2].Value;
+            sources[m.Groups[1].Value.Length == 0 ? GeneralKey : m.Groups[1].Value] = m.Groups[2].Value;
 
-        var copies = new Dictionary<string, string>();
-        string Copy(string rel, Func<string[], IEnumerable<string>> transform)
-        {
-            if (copies.TryGetValue(rel, out var done)) return done;
-            var src = Path.Combine(s.DataFolder, rel.TrimStart('\\'));
-            var dir = Path.Combine(Path.GetDirectoryName(src)!, Prefix);
-            Directory.CreateDirectory(dir);
-            var dst = Path.Combine(dir, $"{Prefix} {name} {Path.GetFileName(src)}");
-            Latin1.WriteAllLines(dst, transform(Latin1.ReadAllLines(src)));
-            return copies[rel] = Relative(s, dst);
-        }
-
-        IEnumerable<string> Lists(string[] lines)
-        {
-            string? section = null;
-            foreach (var l in lines)
-            {
-                if (l.Equals("END", StringComparison.OrdinalIgnoreCase)) section = null;
-                else if (SectionName().IsMatch(l)) section = l;
-                yield return section is not null && l.StartsWith("m_Visible:", StringComparison.OrdinalIgnoreCase)
-                    ? $"m_Visible:{Flag(visible.Contains(section))}"
-                    : l;
-            }
-        }
+        IEnumerable<string> Lists(string[] lines) => WithSections(lines).Select(x =>
+            x.Section is not null && x.Line.StartsWith("m_Visible:", StringComparison.OrdinalIgnoreCase)
+                ? $"m_Visible:{Flag(visible.Contains(x.Section))}"
+                : x.Line);
 
         IEnumerable<string> Plugins(string[] lines) => lines.Select(l =>
             PluginList().Match(l) is { Success: true } m ? $"{m.Groups[1].Value}{Flag(visible.Contains(m.Groups[2].Value))}" : l);
@@ -159,12 +177,67 @@ public static partial class ProfileFiles
             return l;
         });
 
-        var result = new List<string>();
-        foreach (var key in ListFileKeys)
-            if (sources.TryGetValue(key, out var rel)) result.Add($"Settings\tSettingsfile{key}\t{Copy(rel, Lists)}");
-        if (sources.TryGetValue("PLUGINS", out var plugins)) result.Add($"Settings\tSettingsfilePLUGINS\t{Copy(plugins, Plugins)}");
-        if (sources.TryGetValue("SCREEN", out var screen)) result.Add($"Settings\tSettingsfileSCREEN\t{Copy(screen, Screen)}");
-        return [.. result];
+        // Several keys may name one file (lists often share one), so each file is written once with every edit its keys need.
+        var edits = new Dictionary<string, List<Func<string[], IEnumerable<string>>>>(StringComparer.OrdinalIgnoreCase);
+        void Edit(string key, Func<string[], IEnumerable<string>> edit)
+        {
+            if (!sources.TryGetValue(key, out var rel)) return;
+            if (!edits.TryGetValue(rel, out var list)) edits[rel] = list = [];
+            list.Add(edit);
+        }
+        foreach (var key in ListFileKeys) Edit(key, Lists);
+        Edit("PLUGINS", Plugins);
+        Edit("SCREEN", Screen);
+        foreach (var (key, values) in overrides)
+        {
+            if (values.Count == 0) continue;
+            if (sources.ContainsKey(key)) Edit(key, lines => Override(lines, values));
+            else progress.Report($"AirportSettings: {Path.GetFileName(s.Profile)} has no Settingsfile line for {key}; its settings are left out.");
+        }
+
+        var copies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (rel, fileEdits) in edits)
+        {
+            var src = Path.Combine(s.DataFolder, rel.TrimStart('\\'));
+            var dir = Path.Combine(Path.GetDirectoryName(src)!, Prefix);
+            Directory.CreateDirectory(dir);
+            var dst = Path.Combine(dir, $"{Prefix} {name} {Path.GetFileName(src)}");
+            Latin1.WriteAllLines(dst, fileEdits.Aggregate(Latin1.ReadAllLines(src), (lines, edit) => [.. edit(lines)]));
+            copies[rel] = Relative(s, dst);
+        }
+
+        return [.. sources.Where(e => copies.ContainsKey(e.Value))
+                          .Select(e => $"Settings\tSettingsfile{(e.Key == GeneralKey ? "" : e.Key)}\t{copies[e.Value]}")];
+    }
+
+    private static IEnumerable<string> Override(string[] lines, IReadOnlyDictionary<string, string> values)
+    {
+        var missing = new Dictionary<string, string>(values, StringComparer.OrdinalIgnoreCase);
+        var result = WithSections(lines).Select(x =>
+        {
+            var colon = x.Line.IndexOf(':', StringComparison.Ordinal);
+            if (x.Section is not null || colon <= 0 || !values.TryGetValue(x.Line[..colon], out var value)) return x.Line;
+            missing.Remove(x.Line[..colon]);
+            return $"{x.Line[..colon]}:{value}";
+        }).ToList();
+        return [.. missing.Select(v => $"{v.Key}:{v.Value}"), .. result];
+    }
+
+    /// <summary>Each line with the section it is in ("DEP" ... "END"), null at the top level.</summary>
+    private static IEnumerable<(string Line, string? Section)> WithSections(IEnumerable<string> lines)
+    {
+        string? section = null;
+        foreach (var l in lines)
+        {
+            if (l.Equals("END", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return (l, section);
+                section = null;
+                continue;
+            }
+            if (SectionName().IsMatch(l)) section = l;
+            yield return (l, section);
+        }
     }
 
     private static string Flag(bool on) => on ? "1" : "0";
@@ -177,7 +250,7 @@ public static partial class ProfileFiles
     [GeneratedRegex(@"^Settings\t(\w+)\t", RegexOptions.IgnoreCase)]
     private static partial Regex SettingKey();
 
-    [GeneratedRegex(@"^Settings\tSettingsfile(\w+)\t(.+)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^Settings\tSettingsfile(\w*)\t(.+)$", RegexOptions.IgnoreCase)]
     private static partial Regex SettingsFile();
 
     [GeneratedRegex(@"^(RecentFiles\tRecent1|ASRFastKeys\t1)\t", RegexOptions.IgnoreCase)]

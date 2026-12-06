@@ -39,8 +39,75 @@ public sealed class ProfileFilesTests : IDisposable
         Assert.DoesNotContain("m_Visible:1", _box.Read(Setting(prf, "SettingsfileDEP")));
         Assert.Contains("m_X:5", _box.Read(Setting(prf, "SettingsfileDEP")));
         Assert.Equal(["TopSky:ACList/SECTOR LIST/m_Visible:0", "TopSky:Other:1"], _box.Read(Setting(prf, "SettingsfilePLUGINS")));
-        Assert.Equal(["m_METARList:1", "m_ShowControllers:0", "m_ShowAircraft:0"], _box.Read(Setting(prf, "SettingsfileSCREEN")));
+        Assert.Equal(["m_METARList:1", "m_ShowControllers:0", "m_ShowAircraft:0", "m_MetarListX:10000", "m_MetarListY:24"],
+                     _box.Read(Setting(prf, "SettingsfileSCREEN")));
         Assert.Equal(lists, _box.Read(@"Settings\Lists.txt"));
+    }
+
+    [Fact]
+    public void AirportWindowsShowNoChatHandlers()
+    {
+        var general = _box.Read(@"Settings\General.txt");
+        var prf = WriteTest(_box.Settings);
+
+        Assert.Equal(@"\Settings\EW\EW airport General.txt", Setting(prf, "Settingsfile"));
+        var copy = _box.Read(Setting(prf, "Settingsfile"));
+        Assert.Contains("m_FreqMessageLevel:0", copy);
+        Assert.Contains("m_PrivateMessageLevel:0", copy);
+        Assert.Contains("m_HandoffRequestLevel:0", copy);       // added: the user's file has none
+        Assert.Equal(["ORIGPLANE", "m_Visible:0", "m_PlaySounds:1", "END"], copy[^4..]);
+        Assert.Contains("m_PlaySounds:1", copy[..^4]);
+        Assert.DoesNotContain(copy, l => l.StartsWith("m_FreqMessageLevel:4", StringComparison.Ordinal));
+        Assert.Equal(general, _box.Read(@"Settings\General.txt"));
+    }
+
+    [Fact]
+    public void AnAirportsOwnSettingsGetTheirOwnCopies()
+    {
+        var s = _box.Settings with
+        {
+            AirportSettings = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>>>
+            {
+                ["*"] = new Dictionary<string, IReadOnlyDictionary<string, string?>>
+                {
+                    ["GENERAL"] = new Dictionary<string, string?> { ["m_FreqMessageLevel"] = "0", ["m_PrivateMessageLevel"] = "0" },
+                },
+                ["two"] = new Dictionary<string, IReadOnlyDictionary<string, string?>>
+                {
+                    ["general"] = new Dictionary<string, string?> { ["m_FreqMessageLevel"] = null, ["m_PlaySounds"] = "0" },
+                },
+            },
+        };
+        var plan = Planner.Plan(s, ["TEST", "TWO"], Sandbox.WorkArea);
+        var files = ProfileFiles.WriteAirportFiles(s, plan, _progress);
+        var test = Latin1.ReadAllLines(files["TEST"]);
+        var two = Latin1.ReadAllLines(files["TWO"]);
+
+        Assert.Equal(@"\Settings\EW\EW airport General.txt", Setting(test, "Settingsfile"));
+        Assert.Equal(@"\Settings\EW\EW TWO General.txt", Setting(two, "Settingsfile"));
+        Assert.Equal(@"\Settings\EW\EW TWO Lists.txt", Setting(two, "SettingsfileDEP"));
+        Assert.Equal(["m_PlaySounds:1", "m_FreqMessageLevel:0", "m_PrivateMessageLevel:0"], _box.Read(Setting(test, "Settingsfile"))[..3]);
+        Assert.Equal(["m_PlaySounds:0", "m_FreqMessageLevel:4", "m_PrivateMessageLevel:0"], _box.Read(Setting(two, "Settingsfile"))[..3]);
+        Assert.Equal(["m_METARList:1", "m_ShowControllers:0", "m_ShowAircraft:0", "m_MetarListX:1430", "m_MetarListY:45"],
+                     _box.Read(Setting(two, "SettingsfileSCREEN")));
+    }
+
+    [Fact]
+    public void SettingsForAFileTheProfileLacksAreReported()
+    {
+        var s = _box.Settings with
+        {
+            AirportSettings = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>>>
+            {
+                ["*"] = new Dictionary<string, IReadOnlyDictionary<string, string?>>
+                {
+                    ["TAGS"] = new Dictionary<string, string?> { ["x"] = "1" },
+                },
+            },
+        };
+        var prf = WriteTest(s);
+        Assert.DoesNotContain(prf, l => l.StartsWith("Settings\tSettingsfileTAGS\t", StringComparison.Ordinal));
+        Assert.Contains(_progress.Reported, l => l.Contains("TAGS", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -122,5 +189,8 @@ public sealed class RealProfileTests
         Assert.Single(prf, l => l.StartsWith("Plugins\t", StringComparison.Ordinal) && l.EndsWith(@"\EW\EWPlugin.dll", StringComparison.Ordinal));
         var screen = prf.Single(l => l.StartsWith("Settings\tSettingsfileSCREEN\t", StringComparison.Ordinal)).Split('\t')[2];
         Assert.Contains("m_METARList:1", box.Read(screen));
+        Assert.Contains("m_MetarListX:10000", box.Read(screen));
+        var general = prf.Single(l => l.StartsWith("Settings\tSettingsfile\t", StringComparison.Ordinal)).Split('\t')[2];
+        Assert.Contains("m_FreqMessageLevel:0", box.Read(general));
     }
 }

@@ -53,11 +53,15 @@ public sealed class StateTests : IDisposable
               "Profile": "%EW_TEST_ROOT%\\Ground.prf",
               "Mode": "Compact",
               "AirportLists": ["METAR", "DEP"],
+              "AirportSettings": { "ENGM": { "GENERAL": { "m_FreqMessageLevel": null, "m_PlaySounds": "0" } } },
             }
             """);
         var s = LayoutSettings.Load(_box.File("EW settings.json"));
         Assert.Equal((_box.File("Ground.prf"), _box.Root, LayoutMode.Compact), (s.Profile, s.DataFolder, s.Mode));
         Assert.Equal(["METAR", "DEP"], s.AirportLists);
+        var general = s.AirportSettings["ENGM"]["GENERAL"];
+        Assert.Equal((null, "0"), (general["m_FreqMessageLevel"], general["m_PlaySounds"]));
+        Assert.True(new LayoutSettings().AirportSettings["*"]["GENERAL"].Count > 0);
         Assert.Equal(new LayoutSettings().MinWidth, s.MinWidth);
     }
 

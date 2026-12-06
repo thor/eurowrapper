@@ -4,7 +4,7 @@ namespace EWLayout.Tests;
 
 /// <summary>
 /// A EuroScope profile folder in a temp directory: a sector file with three airports, a ground
-/// profile with list, plug-in and screen settings files, two ASRs and a stand-in plug-in DLL.
+/// profile with general, list, plug-in and screen settings files, two ASRs and a stand-in plug-in DLL.
 /// Nothing under %APPDATA% is read or written.
 /// </summary>
 internal sealed class Sandbox : IDisposable
@@ -34,6 +34,7 @@ internal sealed class Sandbox : IDisposable
             "Grass N060.02.00.000 E011.00.00.000");
         Write("Sector.prf", "Settings\tsector\t\\EW test.sct");
         Write("Ground.prf",
+            "Settings\tSettingsfile\t\\Settings\\General.txt",
             "Settings\tSettingsfileDEP\t\\Settings\\Lists.txt",
             "Settings\tSettingsfileSIL\t\\Settings\\Lists.txt",
             "Settings\tSettingsfilePLUGINS\t\\Settings\\Plugins.txt",
@@ -45,7 +46,8 @@ internal sealed class Sandbox : IDisposable
         Write(@"ASR\Radar.asr", "WINDOWAREA:1:2:3:4");
         Write(@"Settings\Lists.txt", "DEP", "m_Visible:1", "m_X:5", "END", "SIL", "m_Visible:1", "END");
         Write(@"Settings\Plugins.txt", "TopSky:ACList/SECTOR LIST/m_Visible:1", "TopSky:Other:1");
-        Write(@"Settings\Screen.txt", "m_METARList:0", "m_ShowControllers:1", "m_ShowAircraft:1");
+        Write(@"Settings\Screen.txt", "m_METARList:0", "m_ShowControllers:1", "m_ShowAircraft:1", "m_MetarListX:1430", "m_MetarListY:45");
+        Write(@"Settings\General.txt", "m_PlaySounds:1", "m_FreqMessageLevel:4", "m_PrivateMessageLevel:3", "ORIGPLANE", "m_Visible:0", "m_PlaySounds:1", "END");
         System.IO.File.WriteAllBytes(File("EWPlugin.dll"), [1, 2, 3]);
 
         Settings = new LayoutSettings
