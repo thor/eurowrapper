@@ -5,7 +5,7 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <AssemblyTitle>EuroScope resize patch</AssemblyTitle>
+    <AssemblyTitle>EuroWrapper Patcher</AssemblyTitle>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <!--
       Framework-dependent single file. Without the .NET 10 Desktop Runtime, the apphost of a GUI
