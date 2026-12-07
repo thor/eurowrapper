@@ -3,6 +3,7 @@
   "bootstrap-sha": "1f27841b0d84c86d14bf4e080a9be27f927407dd",
   "include-component-in-tag": true,
   "bump-minor-pre-major": true,
+  "initial-version": "0.1.0",
   "separate-pull-requests": true,
   "packages": {
     "patcher": {
