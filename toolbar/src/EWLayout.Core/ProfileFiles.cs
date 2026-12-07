@@ -4,15 +4,14 @@ using System.Text.RegularExpressions;
 namespace EWLayout.Core;
 
 /// <summary>
-/// Writes the EuroScope files EW windows start with. Profile paths are relative to the profile's
-/// folder, written with a leading backslash. The user's own files are only read.
+/// Writes the EuroScope files EW windows start with. The user's own files are only read.
 /// </summary>
 public static partial class ProfileFiles
 {
     internal const string Prefix = "EW";
 
     /// <summary>
-    /// Writes "EW &lt;ICAO&gt;.prf" and "EW\EW &lt;ICAO&gt; GROUND.asr" for each planned airport: a copy
+    /// Writes "EW\&lt;ICAO&gt;.prf" and "EW\EW &lt;ICAO&gt; GROUND.asr" for each planned airport: a copy
     /// of the airport's own ASR (<see cref="AirportAsr"/>) whose WINDOWAREA frames the airport at the
     /// plan's scale, and a profile that opens that ASR at startup (RecentFiles/Recent1) and on fast
     /// key 1. The profile uses copies of the settings files with AirportLists and AirportSettings
@@ -24,8 +23,9 @@ public static partial class ProfileFiles
         if (plan.Airports.Count == 0) return result;
         var asrDir = Path.Combine(Path.GetDirectoryName(s.FallbackGroundASR)!, Prefix);
         Directory.CreateDirectory(asrDir);
-        var profileLines = Latin1.ReadAllLines(s.Profile);
+        var profileLines = InFull(s.Profile);
         var plugin = s.UsePlugin ? InstallPlugin(s, progress) : null;
+        var sector = Planner.SectorPath(s);
         var settingsByCopy = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var a in plan.Airports)
@@ -40,7 +40,7 @@ public static partial class ProfileFiles
                 .Select(v => v.ToString("F6", CultureInfo.InvariantCulture)));
             var asrFile = Path.Combine(asrDir, $"{Prefix} {a.Icao} GROUND.asr");
             var asrLines = Latin1.ReadAllLines(AirportAsr(s, a.Icao));
-            var lines = Framed(asrLines, windowArea).ToList();
+            var lines = Framed(asrLines, windowArea, sector).ToList();
             if (s.UsePlugin)
             {
                 // Read by the plug-in when the ASR loads, so a new window comes up framed without commands.
@@ -51,13 +51,12 @@ public static partial class ProfileFiles
             }
             Latin1.WriteAllLines(asrFile, lines);
 
-            var rel = Relative(s, asrFile);
-            var prf = Path.Combine(s.DataFolder, $"{Prefix} {a.Icao}.prf");
+            var prf = OwnFiles.In(s.DataFolder, $"{a.Icao}.prf");
             Latin1.WriteAllLines(prf, [
                 .. profileLines.Where(l => !StartupAsr().IsMatch(l) && (SettingKey().Match(l) is not { Success: true } m || !replaced.Contains(m.Groups[1].Value))),
                 .. settingsLines,
-                $"RecentFiles\tRecent1\t{rel}",
-                $"ASRFastKeys\t1\t{rel}",
+                $"RecentFiles\tRecent1\t{asrFile}",
+                $"ASRFastKeys\t1\t{asrFile}",
                 .. plugin is null ? [] : PluginLines(s, plugin, asrLines, profileLines)]);
             result[a.Icao] = prf;
         }
@@ -78,11 +77,11 @@ public static partial class ProfileFiles
     private static readonly string[] GroundAsrKinds = ["GROUND", "GND"];
 
     /// <summary>
-    /// The ASR's lines with EW's frame, less what would undo it: the sector file is the profile's,
-    /// which EW measured the airport in (a saved ASR names the one it was saved with, often since
-    /// replaced), and the display is north-up, as the layout packs it.
+    /// The ASR's lines with EW's frame, less what would undo it: the sector file is the one EW measured
+    /// the airport in (a saved ASR names the one it was saved with, often since replaced, and EuroScope
+    /// then asks which to make active), and the display is north-up, as the layout packs it.
     /// </summary>
-    private static IEnumerable<string> Framed(string[] lines, string windowArea)
+    private static IEnumerable<string> Framed(string[] lines, string windowArea, string sector)
     {
         var framed = false;
         foreach (var l in lines)
@@ -93,8 +92,8 @@ public static partial class ProfileFiles
                 framed = true;
                 yield return windowArea;
             }
-            else if (l.StartsWith("SECTORFILE:", StringComparison.OrdinalIgnoreCase)) yield return "SECTORFILE:";
-            else if (l.StartsWith("SECTORTITLE:", StringComparison.OrdinalIgnoreCase)) yield return "SECTORTITLE:";
+            else if (l.StartsWith("SECTORFILE:", StringComparison.OrdinalIgnoreCase)) yield return $"SECTORFILE:{sector}";
+            else if (l.StartsWith("SECTORTITLE:", StringComparison.OrdinalIgnoreCase)) yield return $"SECTORTITLE:{Path.GetFileName(sector)}";
             else if (l.StartsWith("DisplayRotation:", StringComparison.OrdinalIgnoreCase)) yield return "DisplayRotation:0.00000";
             else yield return l;
         }
@@ -102,14 +101,14 @@ public static partial class ProfileFiles
     }
 
     /// <summary>
-    /// Writes "EW main.prf": the main profile with MainASR as the ASR opened at startup, loading the
+    /// Writes "EW\main.prf": the main profile with MainASR as the ASR opened at startup, loading the
     /// plug-in, so `.ew status` works there too. Returns its path. The plug-in copy is the one
     /// <see cref="WriteAirportFiles"/> keeps current; it is installed here only when missing.
     /// </summary>
     public static string WriteMainProfile(LayoutSettings s)
     {
-        var prf = Path.Combine(s.DataFolder, $"{Prefix} main.prf");
-        var profileLines = Latin1.ReadAllLines(s.EffectiveMainProfile);
+        var prf = OwnFiles.In(s.DataFolder, "main.prf");
+        var profileLines = InFull(s.EffectiveMainProfile);
         string[] pluginLines = [];
         if (s.UsePlugin)
         {
@@ -119,7 +118,7 @@ public static partial class ProfileFiles
         }
         Latin1.WriteAllLines(prf, [
             .. profileLines.Where(l => !l.StartsWith("RecentFiles\tRecent1\t", StringComparison.OrdinalIgnoreCase)),
-            $"RecentFiles\tRecent1\t{Relative(s, s.MainASR)}",
+            $"RecentFiles\tRecent1\t{s.MainASR}",
             .. pluginLines]);
         return prf;
     }
@@ -163,7 +162,7 @@ public static partial class ProfileFiles
         if (string.IsNullOrEmpty(display)) display = "Standard ES radar screen";
         var used = profileLines.Select(l => PluginNumber().Match(l)).Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
         var n = used.Count > 0 ? used.Max() + 1 : 0;
-        return [$"Plugins\tPlugin{n}\t{Relative(s, target)}", $"Plugins\tPlugin{n}Display0\t{display}"];
+        return [$"Plugins\tPlugin{n}\t{target}", $"Plugins\tPlugin{n}Display0\t{display}"];
     }
 
     private static readonly string[] ListFileKeys = ["ARR", "CONFLICT", "DEP", "FP", "PILOTING", "SEL", "SIL"];
@@ -260,7 +259,7 @@ public static partial class ProfileFiles
             Directory.CreateDirectory(dir);
             var dst = Path.Combine(dir, $"{Prefix} {name} {Path.GetFileName(src)}");
             Latin1.WriteAllLines(dst, fileEdits.Aggregate(Latin1.ReadAllLines(src), (lines, edit) => [.. edit(lines)]));
-            copies[rel] = Relative(s, dst);
+            copies[rel] = dst;
         }
 
         return [.. sources.Where(e => copies.ContainsKey(e.Value))
@@ -299,11 +298,20 @@ public static partial class ProfileFiles
 
     private static string Flag(bool on) => on ? "1" : "0";
 
-    // The separator keeps a sibling folder such as "EuroScope2" out.
-    private static string Relative(LayoutSettings s, string path) =>
-        path.StartsWith(s.DataFolder + '\\', StringComparison.OrdinalIgnoreCase)
-            ? path[s.DataFolder.Length..]
-            : throw new LayoutException($"{path} is outside the profile folder {s.DataFolder}.");
+    /// <summary>
+    /// The profile's lines with its paths in full. Its paths with a leading backslash are relative to its
+    /// folder, and EW's profiles sit one folder down, in EW.
+    /// </summary>
+    private static string[] InFull(string profile)
+    {
+        var folder = Path.GetDirectoryName(profile)!;
+        return [.. Latin1.ReadAllLines(profile).Select(l =>
+        {
+            var tab = l.LastIndexOf('\t');
+            var value = l[(tab + 1)..];
+            return tab >= 0 && value.StartsWith('\\') && !value.StartsWith(@"\\", StringComparison.Ordinal) ? l[..(tab + 1)] + folder + value : l;
+        })];
+    }
 
     [GeneratedRegex(@"^Settings\t(\w+)\t", RegexOptions.IgnoreCase)]
     private static partial Regex SettingKey();

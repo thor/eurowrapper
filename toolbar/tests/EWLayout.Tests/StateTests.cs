@@ -119,6 +119,7 @@ public sealed class StateTests : IDisposable
     {
         var file = _box.File("settings.json");
         Assert.Throws<LayoutException>(() => LayoutSettings.SaveProfile(file, _box.File("EW ENGM.prf")));
+        Assert.Throws<LayoutException>(() => LayoutSettings.SaveProfile(file, _box.File(@"EW\ENGM.prf")));
         Assert.False(File.Exists(file));
         File.WriteAllText(file, """{ "Profile": "EW main.prf" }""");
         Assert.Throws<LayoutException>(() => LayoutSettings.Load(file));

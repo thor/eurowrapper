@@ -13,7 +13,7 @@ public sealed class ProfileFilesTests : IDisposable
     {
         var plan = Planner.Plan(s, ["TEST"], Sandbox.WorkArea);
         var prf = ProfileFiles.WriteAirportFiles(s, plan, _progress)["TEST"];
-        Assert.Equal(_box.File("EW TEST.prf"), prf);
+        Assert.Equal(_box.File(@"EW\TEST.prf"), prf);
         return Latin1.ReadAllLines(prf);
     }
 
@@ -24,8 +24,11 @@ public sealed class ProfileFilesTests : IDisposable
     public void ProfileOpensItsOwnAsr()
     {
         var prf = WriteTest(_box.Settings);
-        Assert.Equal(@"RecentFiles	Recent1	\ASR\EW\EW TEST GROUND.asr", Assert.Single(prf, l => l.StartsWith("RecentFiles\tRecent1\t", StringComparison.Ordinal)));
-        Assert.Equal(@"ASRFastKeys	1	\ASR\EW\EW TEST GROUND.asr", Assert.Single(prf, l => l.StartsWith("ASRFastKeys\t1\t", StringComparison.Ordinal)));
+        var asr = _box.File(@"ASR\EW\EW TEST GROUND.asr");
+        Assert.Equal($"RecentFiles\tRecent1\t{asr}", Assert.Single(prf, l => l.StartsWith("RecentFiles\tRecent1\t", StringComparison.Ordinal)));
+        Assert.Equal($"ASRFastKeys\t1\t{asr}", Assert.Single(prf, l => l.StartsWith("ASRFastKeys\t1\t", StringComparison.Ordinal)));
+        // The prf sits in EW, one folder below the paths the user's profile gives relative to its own.
+        Assert.Contains($"Plugins\tPlugin0\t{_box.File("TopSky.dll")}", prf);
     }
 
     [Fact]
@@ -34,7 +37,7 @@ public sealed class ProfileFilesTests : IDisposable
         var lists = _box.Read(@"Settings\Lists.txt");
         var prf = WriteTest(_box.Settings);
 
-        Assert.Equal(@"\Settings\EW\EW airport Lists.txt", Setting(prf, "SettingsfileDEP"));
+        Assert.Equal(_box.File(@"Settings\EW\EW airport Lists.txt"), Setting(prf, "SettingsfileDEP"));
         Assert.Equal(Setting(prf, "SettingsfileDEP"), Setting(prf, "SettingsfileSIL"));
         Assert.DoesNotContain("m_Visible:1", _box.Read(Setting(prf, "SettingsfileDEP")));
         Assert.Contains("m_X:5", _box.Read(Setting(prf, "SettingsfileDEP")));
@@ -50,7 +53,7 @@ public sealed class ProfileFilesTests : IDisposable
         var general = _box.Read(@"Settings\General.txt");
         var prf = WriteTest(_box.Settings);
 
-        Assert.Equal(@"\Settings\EW\EW airport General.txt", Setting(prf, "Settingsfile"));
+        Assert.Equal(_box.File(@"Settings\EW\EW airport General.txt"), Setting(prf, "Settingsfile"));
         var copy = _box.Read(Setting(prf, "Settingsfile"));
         Assert.Contains("m_FreqMessageLevel:0", copy);
         Assert.Contains("m_PrivateMessageLevel:0", copy);
@@ -83,9 +86,9 @@ public sealed class ProfileFilesTests : IDisposable
         var test = Latin1.ReadAllLines(files["TEST"]);
         var two = Latin1.ReadAllLines(files["TWO"]);
 
-        Assert.Equal(@"\Settings\EW\EW airport General.txt", Setting(test, "Settingsfile"));
-        Assert.Equal(@"\Settings\EW\EW TWO General.txt", Setting(two, "Settingsfile"));
-        Assert.Equal(@"\Settings\EW\EW TWO Lists.txt", Setting(two, "SettingsfileDEP"));
+        Assert.Equal(_box.File(@"Settings\EW\EW airport General.txt"), Setting(test, "Settingsfile"));
+        Assert.Equal(_box.File(@"Settings\EW\EW TWO General.txt"), Setting(two, "Settingsfile"));
+        Assert.Equal(_box.File(@"Settings\EW\EW TWO Lists.txt"), Setting(two, "SettingsfileDEP"));
         Assert.Equal(["m_PlaySounds:1", "m_FreqMessageLevel:0", "m_PrivateMessageLevel:0"], _box.Read(Setting(test, "Settingsfile"))[..3]);
         Assert.Equal(["m_PlaySounds:0", "m_FreqMessageLevel:4", "m_PrivateMessageLevel:0"], _box.Read(Setting(two, "Settingsfile"))[..3]);
         Assert.Equal(["m_METARList:1", "m_ShowControllers:0", "m_ShowAircraft:0", "m_MetarListX:1430", "m_MetarListY:45"],
@@ -115,7 +118,7 @@ public sealed class ProfileFilesTests : IDisposable
     {
         var prf = WriteTest(_box.Settings);
 
-        Assert.Contains(@"Plugins	Plugin1	\EW\EWPlugin.dll", prf);
+        Assert.Contains($"Plugins\tPlugin1\t{_box.File(@"EW\EWPlugin.dll")}", prf);
         Assert.Contains("Plugins\tPlugin1Display0\tStandard ES radar screen", prf);
         Assert.Equal([1, 2, 3], File.ReadAllBytes(_box.File(@"EW\EWPlugin.dll")));
         var asr = _box.Read(@"ASR\EW\EW TEST GROUND.asr");
@@ -182,7 +185,7 @@ public sealed class ProfileFilesTests : IDisposable
         var files = ProfileFiles.WriteAirportFiles(_box.Settings, plan, _progress);
 
         var test = _box.Read(@"ASR\EW\EW TEST GROUND.asr");
-        Assert.Equal(["DisplayTypeName:Ground Radar display", "SECTORFILE:", "SECTORTITLE:", "DisplayRotation:0.00000"], test[..4]);
+        Assert.Equal(["DisplayTypeName:Ground Radar display", $"SECTORFILE:{_box.File("EW test.sct")}", "SECTORTITLE:EW test.sct", "DisplayRotation:0.00000"], test[..4]);
         Assert.Matches(@"^WINDOWAREA:[\d.]+:[\d.]+:[\d.]+:[\d.]+$", test[4]);
         Assert.Contains("PLUGIN:Ground Radar plugin:GroundMode:TEST", test);
         Assert.Contains("Plugins\tPlugin1Display0\tGround Radar display", Latin1.ReadAllLines(files["TEST"]));
@@ -219,23 +222,15 @@ public sealed class ProfileFilesTests : IDisposable
     public void MainProfileOpensTheMainAsr()
     {
         var prf = Latin1.ReadAllLines(ProfileFiles.WriteMainProfile(_box.Settings));
-        Assert.Equal(@"RecentFiles	Recent1	\ASR\Radar.asr", Assert.Single(prf, l => l.StartsWith("RecentFiles\tRecent1\t", StringComparison.Ordinal)));
-        Assert.Equal(_box.File("EW main.prf"), ProfileFiles.WriteMainProfile(_box.Settings));
-    }
-
-    [Fact]
-    public void MainAsrInASiblingFolderIsOutsideTheProfileFolder()
-    {
-        // "<root>2" starts with "<root>" but is another folder.
-        var s = _box.Settings with { MainASR = _box.Root + @"2\Radar.asr", NoPlugin = true };
-        Assert.Throws<LayoutException>(() => ProfileFiles.WriteMainProfile(s));
+        Assert.Equal($"RecentFiles\tRecent1\t{_box.File(@"ASR\Radar.asr")}", Assert.Single(prf, l => l.StartsWith("RecentFiles\tRecent1\t", StringComparison.Ordinal)));
+        Assert.Equal(_box.File(@"EW\main.prf"), ProfileFiles.WriteMainProfile(_box.Settings));
     }
 
     [Fact]
     public void MainProfileLoadsThePlugin()
     {
         var prf = Latin1.ReadAllLines(ProfileFiles.WriteMainProfile(_box.Settings));
-        Assert.Contains(@"Plugins	Plugin1	\EW\EWPlugin.dll", prf);
+        Assert.Contains($"Plugins\tPlugin1\t{_box.File(@"EW\EWPlugin.dll")}", prf);
         Assert.Contains("Plugins\tPlugin1Display0\tStandard ES radar screen", prf);
         Assert.Equal([1, 2, 3], File.ReadAllBytes(_box.File(@"EW\EWPlugin.dll")));
 

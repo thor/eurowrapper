@@ -64,5 +64,5 @@ Setting `AirportSettings` replaces the whole default, so copy the parts you want
 All in your profile's folder, all starting with `EW`:
 
 - `EW\airports.txt` (your airport list) and `EW\state.json` (the toolbar's choices), kept between runs,
-- `EW <ICAO>.prf` and `EW main.prf`, a profile per window, rewritten on every Apply,
+- `EW\<ICAO>.prf` and `EW\main.prf`, a profile per window, rewritten on every Apply,
 - `EW\` beside your ASRs and settings files: an ASR per airport and copies of your settings files, and `EW\EWPlugin.dll` in the profile's folder, rewritten on every Apply.

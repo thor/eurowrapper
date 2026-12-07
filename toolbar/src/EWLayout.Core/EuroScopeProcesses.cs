@@ -18,12 +18,12 @@ public static class EuroScopeProcesses
 
     /// <summary>
     /// The EuroScope processes EW started; every other EuroScope is left alone. EW windows are
-    /// recognised by command line: EuroScope.exe "&lt;profile folder&gt;\EW &lt;ICAO&gt;.prf", and
-    /// "EW main.prf" for the main window.
+    /// recognised by command line: EuroScope.exe "&lt;profile folder&gt;\EW\&lt;ICAO&gt;.prf", and
+    /// "EW\main.prf" for the main window.
     /// </summary>
     public static IReadOnlyList<EuroScopeInstance> Find(LayoutSettings s)
     {
-        var pattern = new Regex("\"" + Regex.Escape(s.DataFolder) + @"\\EW ([A-Za-z0-9]+)\.prf""", RegexOptions.IgnoreCase);
+        var pattern = new Regex("\"" + Regex.Escape(Path.Combine(s.DataFolder, ProfileFiles.Prefix)) + @"\\([A-Za-z0-9]+)\.prf""", RegexOptions.IgnoreCase);
         var exe = Path.GetFileName(s.EuroScope).Replace("'", "", StringComparison.Ordinal);
         using var searcher = new ManagementObjectSearcher($"SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = '{exe}'");
         using var processes = searcher.Get();

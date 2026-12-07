@@ -38,7 +38,7 @@ public sealed record LayoutSettings
     public string SectorProfile { get; init; } = "";
     /// <summary>The ASR airport windows start from. Default: <see cref="MainASR"/>.</summary>
     public string FallbackGroundASR { get; init; } = "";
-    /// <summary>The main window's profile; null means <see cref="Profile"/>. It is started as "EW main.prf", a copy opening <see cref="MainASR"/>.</summary>
+    /// <summary>The main window's profile; null means <see cref="Profile"/>. It is started as "EW\main.prf", a copy opening <see cref="MainASR"/>.</summary>
     public string? MainProfile { get; init; }
     /// <summary>The main window's ASR. Default: the ASR on the main profile's first fast key, else the one it opened last.</summary>
     public string MainASR { get; init; } = "";
@@ -209,7 +209,8 @@ public sealed record LayoutSettings
     // EuroWrapper rewrites every EW file on Apply, so one can't be the profile it starts from.
     private static void CheckProfile(string profile)
     {
-        if (System.IO.Path.GetFileName(profile).StartsWith(ProfileFiles.Prefix + " ", StringComparison.OrdinalIgnoreCase))
+        if (System.IO.Path.GetFileName(profile).StartsWith(ProfileFiles.Prefix + " ", StringComparison.OrdinalIgnoreCase)
+            || ProfileFiles.Prefix.Equals(System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(profile)), StringComparison.OrdinalIgnoreCase))
             throw new LayoutException($"{System.IO.Path.GetFileName(profile)} is one of EuroWrapper's own files; choose one of your own profiles.");
     }
 
