@@ -42,6 +42,7 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
    - **Borderless window**: resizable, with no Windows title bar. You drag the window by EuroScope's own title bar.
    - **Hideable status line**: with Borderless, EuroWrapper can hide the status line below its airport windows (see [Hiding the status line](#hiding-the-status-line)). EuroScope looks unchanged until EuroWrapper asks, so your other profiles keep theirs.
    - **Globe-correct map (stereographic)**: see [Globe-correct map](#globe-correct-map).
+   - **Loading notification**: EuroScope no longer covers the screen while it loads. Its progress shows in a small notification in the lower-right corner, one above the other when several windows start at once, and each window appears when it is ready, already in place. It applies to every EuroScope window, EuroWrapper's or not.
 
    Untick all and Apply to put back the original.
 
