@@ -33,12 +33,12 @@ constexpr std::array<std::size_t, 4> fromPlaneRelocations{20, 28, 40, 48};
 
 struct Entry {
     CodeSite original;
-    std::uint32_t caveRva;  // where the Stereographic patch jumps (StereographicPatch.cs: .esrsz + 0x400 + entry)
+    std::uint32_t caveRva;  // where the Stereographic patch jumps (StereographicPatch.cs: .esrsz + 0x800 + entry)
 };
 
 constexpr std::array<Entry, 2> entries{{
-    {.original = {.rva = 0x40700, .original = toPlaneOriginal, .relocations = toPlaneRelocations}, .caveRva = 0x38D400},
-    {.original = {.rva = 0x40940, .original = fromPlaneOriginal, .relocations = fromPlaneRelocations}, .caveRva = 0x38D4B0},
+    {.original = {.rva = 0x40700, .original = toPlaneOriginal, .relocations = toPlaneRelocations}, .caveRva = 0x38D800},
+    {.original = {.rva = 0x40940, .original = fromPlaneOriginal, .relocations = fromPlaneRelocations}, .caveRva = 0x38D8B0},
 }};
 
 constexpr std::uint32_t referenceLongitudeRva = 0x1BF8B0;
