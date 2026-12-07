@@ -24,7 +24,11 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
 
 ## Requirements
 
-Every part needs Windows and EuroScope 3.2.3.2. The programs also need the .NET 10 Desktop Runtime; if it's missing, Windows offers to download it the first time you open one.
+- Windows.
+- EuroScope 3.2.3.2.
+- The .NET 10 Desktop Runtime, for the programs. If it's missing, Windows offers to download it the first time you open one.
+
+Each part also has its own needs:
 
 | Part | Needs | Good to know |
 |---|---|---|
