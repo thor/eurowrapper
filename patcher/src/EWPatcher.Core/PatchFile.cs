@@ -19,10 +19,10 @@ public static class PatchFile
     public static ImageState Inspect(string exe) => EuroScopeImage.Detect(File.ReadAllBytes(exe));
 
     /// <summary>
-    /// Puts <paramref name="exe"/> in <paramref name="mode"/> from whatever state it is in. The first
+    /// Puts exactly <paramref name="patches"/> in <paramref name="exe"/>, from whatever state it is in. The first
     /// time it meets an unpatched file it copies it to <see cref="BackupPath"/>.
     /// </summary>
-    public static WriteResult Write(string exe, PatchMode mode)
+    public static WriteResult Write(string exe, Patches patches)
     {
         var file = File.ReadAllBytes(exe);
         if (EuroScopeImage.ToOriginal(file) is not { } original) return WriteResult.NotEuroScope3232;
@@ -33,7 +33,7 @@ public static class PatchFile
 
         // Write beside the target and swap, so a failure never leaves a half-written EuroScope.exe.
         var temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(exe))!, $"EW {Path.GetFileName(exe)}.tmp");
-        File.WriteAllBytes(temp, EuroScopeImage.Apply(original, mode));
+        File.WriteAllBytes(temp, EuroScopeImage.Apply(original, patches));
         try
         {
             File.Replace(temp, exe, destinationBackupFileName: null);

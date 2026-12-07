@@ -26,12 +26,12 @@ internal enum ApplyExit
 
 internal static class Applier
 {
-    public static (ApplyExit Exit, string? Detail) Run(string exe, PatchMode mode)
+    public static (ApplyExit Exit, string? Detail) Run(string exe, Patches patches)
     {
         if (EuroScopeProcess.IsRunning()) return (ApplyExit.EuroScopeRunning, null);
         try
         {
-            return (PatchFile.Write(exe, mode) switch
+            return (PatchFile.Write(exe, patches) switch
             {
                 WriteResult.Written => ApplyExit.Written,
                 WriteResult.WrittenWithBackup => ApplyExit.WrittenWithBackup,
@@ -44,10 +44,10 @@ internal static class Applier
         }
     }
 
-    public static async Task<(ApplyExit Exit, string? Detail)> RunElevatedAsync(string exe, PatchMode mode)
+    public static async Task<(ApplyExit Exit, string? Detail)> RunElevatedAsync(string exe, Patches patches)
     {
         var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas" };
-        foreach (var arg in new[] { "--apply", mode.ToString(), "--path", exe }) start.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "--apply", patches.ToString(), "--path", exe }) start.ArgumentList.Add(arg);
         try
         {
             using var process = Process.Start(start)!;

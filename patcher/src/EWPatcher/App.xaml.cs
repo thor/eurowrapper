@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using EWPatcher.Core;
 
 namespace EWPatcher;
@@ -14,29 +14,30 @@ public partial class App : Application
             return;
         }
 
-        // `--apply <mode> [--path <exe>]`: the elevated half of Apply, also usable from an elevated shell.
+        // `--apply <patches> [--path <exe>]`: the elevated half of Apply, also usable from an elevated shell.
         if (ParseApply(e.Args) is { } request)
         {
-            Shutdown((int)Applier.Run(request.Exe, request.Mode).Exit);
+            Shutdown((int)Applier.Run(request.Exe, request.Patches).Exit);
             return;
         }
-        MessageBox.Show("Usage: EWPatcher.exe [--apply Original|Borderless [--path <EuroScope.exe>]]",
+        MessageBox.Show("Usage: EWPatcher.exe [--apply None|Borderless|Stereographic|Borderless,Stereographic [--path <EuroScope.exe>]]",
             AppInfo.Title, MessageBoxButton.OK, MessageBoxImage.Information);
         Shutdown((int)ApplyExit.Usage);
     }
 
-    private static (string Exe, PatchMode Mode)? ParseApply(string[] args)
+    private static (string Exe, Patches Patches)? ParseApply(string[] args)
     {
-        string? mode = null, exe = PatchFile.DefaultPath;
+        string? patches = null, exe = PatchFile.DefaultPath;
         for (var i = 0; i + 1 < args.Length; i += 2)
         {
             switch (args[i].ToLowerInvariant())
             {
-                case "--apply": mode = args[i + 1]; break;
+                case "--apply": patches = args[i + 1]; break;
                 case "--path": exe = args[i + 1]; break;
                 default: return null;
             }
         }
-        return args.Length % 2 == 0 && Enum.TryParse<PatchMode>(mode, ignoreCase: true, out var m) ? (exe, m) : null;
+        // Flags parse as a comma-separated list: "Borderless,Stereographic".
+        return args.Length % 2 == 0 && Enum.TryParse<Patches>(patches, ignoreCase: true, out var p) && Patches.All.HasFlag(p) ? (exe, p) : null;
     }
 }

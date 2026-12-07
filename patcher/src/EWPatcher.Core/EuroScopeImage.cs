@@ -2,21 +2,25 @@ using System.Security.Cryptography;
 
 namespace EWPatcher.Core;
 
-/// <summary>What the patcher can write.</summary>
-public enum PatchMode { Original, Borderless }
-
-/// <summary>What a file turned out to be.</summary>
-public enum ImageState
+public enum ImageKind
 {
-    Original,
-    Borderless,
+    /// <summary>EuroScope 3.2.3.2 with <see cref="ImageState.Patches"/> applied (possibly none).</summary>
+    EuroScope3232,
     /// <summary>
-    /// EuroScope 3.2.3.2, but its patch sites match no mode: an interrupted write, another tool, or
-    /// the Framed mode earlier versions offered.
+    /// EuroScope 3.2.3.2, but its patch sites match no combination of patches: an interrupted
+    /// write, another tool, or a patch earlier versions wrote.
     /// </summary>
     Modified,
     /// <summary>Not EuroScope 3.2.3.2, original or patched.</summary>
     Unsupported,
+}
+
+/// <summary>What a file turned out to be.</summary>
+public readonly record struct ImageState(ImageKind Kind, Patches Patches = Patches.None)
+{
+    public static ImageState With(Patches patches) => new(ImageKind.EuroScope3232, patches);
+    public static readonly ImageState Modified = new(ImageKind.Modified);
+    public static readonly ImageState Unsupported = new(ImageKind.Unsupported);
 }
 
 public static class EuroScopeImage
@@ -34,29 +38,25 @@ public static class EuroScopeImage
     /// <returns>The original 3.2.3.2 bytes, or null when the file is anything else.</returns>
     public static byte[]? ToOriginal(ReadOnlySpan<byte> file)
     {
-        var bytes = PatchSites.Write(file[..Math.Min(file.Length, PatchSites.OriginalSize)].ToArray(), PatchMode.Original);
+        var bytes = PatchSites.Write(file[..Math.Min(file.Length, PatchSites.OriginalSize)].ToArray(), Patches.None);
         return IsOriginal(bytes) ? bytes : null;
     }
 
     /// <param name="original">Bytes for which <see cref="IsOriginal"/> holds; left unchanged.</param>
-    public static byte[] Apply(ReadOnlySpan<byte> original, PatchMode mode)
+    public static byte[] Apply(ReadOnlySpan<byte> original, Patches patches)
     {
         if (!IsOriginal(original)) throw new ArgumentException("Not the original EuroScope 3.2.3.2 image.", nameof(original));
-        return PatchSites.Write(original.ToArray(), mode);
+        return PatchSites.Write(original.ToArray(), patches);
     }
 
     public static ImageState Detect(ReadOnlySpan<byte> file)
     {
         if (ToOriginal(file) is not { } original) return ImageState.Unsupported;
-        foreach (var mode in Enum.GetValues<PatchMode>())
-            if (file.SequenceEqual(PatchSites.Write((byte[])original.Clone(), mode))) return ToState(mode);
+        foreach (var patches in Combinations())
+            if (file.SequenceEqual(PatchSites.Write((byte[])original.Clone(), patches))) return ImageState.With(patches);
         return ImageState.Modified;
     }
 
-    public static ImageState ToState(PatchMode mode) => mode switch
-    {
-        PatchMode.Original => ImageState.Original,
-        PatchMode.Borderless => ImageState.Borderless,
-        _ => throw new ArgumentOutOfRangeException(nameof(mode)),
-    };
+    public static IEnumerable<Patches> Combinations() =>
+        Enumerable.Range(0, (int)Patches.All + 1).Select(i => (Patches)i);
 }

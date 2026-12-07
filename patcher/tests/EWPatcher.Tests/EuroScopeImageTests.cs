@@ -5,18 +5,17 @@ namespace EWPatcher.Tests;
 public class EuroScopeImageTests
 {
     [Fact]
-    public void OriginalIsDetectedAsOriginal() =>
-        Assert.Equal(ImageState.Original, EuroScopeImage.Detect(RealImage.Require()));
+    public void OriginalIsDetectedAsUnpatched() =>
+        Assert.Equal(ImageState.With(Patches.None), EuroScopeImage.Detect(RealImage.Require()));
 
     [Theory]
-    [InlineData(PatchMode.Original)]
-    [InlineData(PatchMode.Borderless)]
-    public void EachModeIsDetectedAndUndone(PatchMode mode)
+    [MemberData(nameof(PatchSitesTests.AllCombinations), MemberType = typeof(PatchSitesTests))]
+    public void EachCombinationIsDetectedAndUndone(Patches patches)
     {
         var original = RealImage.Require();
-        var patched = EuroScopeImage.Apply(original, mode);
+        var patched = EuroScopeImage.Apply(original, patches);
 
-        Assert.Equal(EuroScopeImage.ToState(mode), EuroScopeImage.Detect(patched));
+        Assert.Equal(ImageState.With(patches), EuroScopeImage.Detect(patched));
         Assert.Equal(original, EuroScopeImage.ToOriginal(patched));
     }
 
@@ -25,7 +24,7 @@ public class EuroScopeImageTests
     {
         // Framed was Borderless with a captioned dialog style and the vtable left alone.
         var original = RealImage.Require();
-        var framed = EuroScopeImage.Apply(original, PatchMode.Borderless);
+        var framed = EuroScopeImage.Apply(original, Patches.Borderless);
         Convert.FromHexString("4000CF80").CopyTo(framed, 0x357CF4);
         Convert.FromHexString("3AC05300").CopyTo(framed, 0x17A110);
 
@@ -39,7 +38,7 @@ public class EuroScopeImageTests
         // Before the WM_NCACTIVATE redraw lock the section was 0x200 bytes and the pre-hook passed
         // WM_NCACTIVATE straight on to the WindowProc hook.
         var original = RealImage.Require();
-        var earlier = EuroScopeImage.Apply(original, PatchMode.Borderless)[..(PatchSites.OriginalSize + 0x200)];
+        var earlier = EuroScopeImage.Apply(original, Patches.Borderless)[..(PatchSites.OriginalSize + 0x200)];
         Convert.FromHexString("2E657372737A00000002000000D03800000200000098370000000000000000000000000020000060").CopyTo(earlier, 0x2D8);
         Convert.FromHexString("E9191DDDFF").CopyTo(earlier, PatchSites.OriginalSize + 0x12);
 
@@ -50,8 +49,8 @@ public class EuroScopeImageTests
     [Fact]
     public void PartlyPatchedFileIsModified()
     {
-        var bytes = EuroScopeImage.Apply(RealImage.Require(), PatchMode.Borderless);
-        var site = PatchSites.All.Single(s => s.Name == "Preset uses client width");
+        var bytes = EuroScopeImage.Apply(RealImage.Require(), Patches.Borderless);
+        var site = BorderlessPatch.Patch.Sites.Single(s => s.Name == "Preset uses client width");
         site.Original.CopyTo(bytes, site.Offset);
 
         Assert.Equal(ImageState.Modified, EuroScopeImage.Detect(bytes));
@@ -61,7 +60,7 @@ public class EuroScopeImageTests
     [Fact]
     public void ChangeOutsideThePatchSitesIsUnsupported()
     {
-        var bytes = EuroScopeImage.Apply(RealImage.Require(), PatchMode.Borderless);
+        var bytes = EuroScopeImage.Apply(RealImage.Require(), Patches.Borderless);
         bytes[0x1000] ^= 0xFF;
 
         Assert.Equal(ImageState.Unsupported, EuroScopeImage.Detect(bytes));
@@ -74,5 +73,5 @@ public class EuroScopeImageTests
 
     [Fact]
     public void ApplyRefusesAnythingButTheOriginal() =>
-        Assert.Throws<ArgumentException>(() => EuroScopeImage.Apply(new byte[PatchSites.OriginalSize], PatchMode.Borderless));
+        Assert.Throws<ArgumentException>(() => EuroScopeImage.Apply(new byte[PatchSites.OriginalSize], Patches.Borderless));
 }

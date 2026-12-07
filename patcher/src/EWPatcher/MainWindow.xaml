@@ -15,8 +15,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
-        <Style x:Key="ModeCard" TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
-            <Setter Property="GroupName" Value="Mode" />
+        <Style x:Key="PatchCard" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="Margin" Value="16,10" />
         </Style>
@@ -55,7 +54,7 @@
             </Popup>
         </Grid>
         <TextBlock Margin="0,4,0,0" Style="{StaticResource Secondary}"
-                   Text="Add support for resizing and the EuroWrapper toolbar." />
+                   Text="Add support for resizing and the EuroWrapper toolbar, and a globe-correct map." />
 
         <Border Margin="0,20,0,0" Padding="16" Style="{StaticResource Card}">
             <StackPanel>
@@ -76,26 +75,28 @@
             </StackPanel>
         </Border>
 
-        <TextBlock Margin="0,20,0,8" Text="Window style" Style="{DynamicResource BodyStrongTextBlockStyle}" />
+        <TextBlock Margin="0,20,0,8" Text="Patches" Style="{DynamicResource BodyStrongTextBlockStyle}" />
         <Border Style="{StaticResource Card}">
             <StackPanel>
-                <RadioButton x:Name="BorderlessRadio" Style="{StaticResource ModeCard}" Checked="Mode_Checked">
+                <CheckBox x:Name="BorderlessCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed">
                     <StackPanel>
-                        <TextBlock Text="Borderless" />
+                        <TextBlock Text="Borderless window" />
                         <TextBlock Style="{StaticResource Secondary}" FontSize="12"
                                    Text="Resizable, square corners, no Windows title bar. Drag the window by EuroScope's own title bar." />
                     </StackPanel>
-                </RadioButton>
+                </CheckBox>
                 <Separator Margin="0" />
-                <RadioButton x:Name="OriginalRadio" Style="{StaticResource ModeCard}" Checked="Mode_Checked">
+                <CheckBox x:Name="StereographicCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed">
                     <StackPanel>
-                        <TextBlock Text="Original" />
+                        <TextBlock Text="Globe-correct map (stereographic)" />
                         <TextBlock Style="{StaticResource Secondary}" FontSize="12"
-                                   Text="Removes the patch: EuroScope's own fixed-size window." />
+                                   Text="Headings and shapes true everywhere on the map, not just near its centre. Every EuroScope window draws this way, with or without EuroWrapper." />
                     </StackPanel>
-                </RadioButton>
+                </CheckBox>
             </StackPanel>
         </Border>
+        <TextBlock Margin="0,6,0,0" Style="{StaticResource Secondary}" FontSize="12"
+                   Text="Untick both and Apply to put back the original EuroScope.exe." />
 
         <Border x:Name="InfoBar" Margin="0,16,0,0" Padding="14,12" Visibility="Collapsed" BorderThickness="1"
                 BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"

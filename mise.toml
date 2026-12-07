@@ -3,6 +3,7 @@
 
 [tools]
 dotnet = "10"
+python = "3.15"
 "github:linebender/resvg" = "0.50"
 
 [tasks.build]
@@ -35,13 +36,18 @@ dir = "toolbar"
 run = "dotnet test --no-progress"
 
 [tasks."test:patcher"]
-description = "Resize patcher unit tests (reads EuroScope.exe; writes only temp copies)"
+description = "Patcher unit tests (reads EuroScope.exe; writes only temp copies). The projection cave runs through plugin/bin/EWPluginTests.exe, so run test:plugin first"
 dir = "patcher"
 run = "dotnet test --no-progress"
 
 [tasks.test]
 description = "All tests"
-depends = ["test:plugin", "test:toolbar", "test:patcher"]
+# In order: the patcher's projection test runs the plug-in's test program.
+run = ["mise run test:plugin", "mise run test:toolbar", "mise run test:patcher"]
+
+[tasks.caves]
+description = "Assemble patcher/caves/*.asm (MASM from the VS C++ build tools) and print the bytes the patch files carry"
+run = "python patcher/caves/build.py"
 
 [tasks.plan]
 description = "Print the layout for airports without opening anything, e.g. `mise run plan ENGM ENBR --mode Compact`"

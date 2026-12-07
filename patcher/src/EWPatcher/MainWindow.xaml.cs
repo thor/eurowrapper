@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using EWPatcher.Core;
@@ -36,10 +36,9 @@ public partial class MainWindow : Window
         Activated += (_, _) => Refresh();
     }
 
-    private PatchMode? SelectedMode =>
-        BorderlessRadio.IsChecked == true ? PatchMode.Borderless
-        : OriginalRadio.IsChecked == true ? PatchMode.Original
-        : null;
+    private Patches Selected =>
+        (BorderlessCheck.IsChecked == true ? Patches.Borderless : Patches.None)
+        | (StereographicCheck.IsChecked == true ? Patches.Stereographic : Patches.None);
 
     private void Refresh()
     {
@@ -59,8 +58,10 @@ public partial class MainWindow : Window
         if (_state != _shownState)
         {
             _shownState = _state;
-            // Offer the patch on an unpatched or damaged file; on a patched one, Apply stays off until Original is picked.
-            BorderlessRadio.IsChecked = true;
+            // Show what a patched file has; offer Borderless on an unpatched or damaged one.
+            var shown = _state is { Kind: ImageKind.EuroScope3232, Patches: not Patches.None } s ? s.Patches : Patches.Borderless;
+            BorderlessCheck.IsChecked = shown.HasFlag(Patches.Borderless);
+            StereographicCheck.IsChecked = shown.HasFlag(Patches.Stereographic);
         }
         ShowState();
         ShowInfo();
@@ -69,12 +70,12 @@ public partial class MainWindow : Window
 
     private void ShowState()
     {
-        var (severity, text) = _state switch
+        var (severity, text) = _state?.Kind switch
         {
-            ImageState.Original => (Severity.Info, "EuroScope 3.2.3.2 · not patched"),
-            ImageState.Borderless => (Severity.Success, "EuroScope 3.2.3.2 · Borderless patch"),
-            ImageState.Modified => (Severity.Warning, "EuroScope 3.2.3.2 · patched differently. Apply to repair it."),
-            ImageState.Unsupported => (Severity.Error, "Not EuroScope 3.2.3.2. The patch only supports that version."),
+            ImageKind.EuroScope3232 when _state.Value.Patches == Patches.None => (Severity.Info, "EuroScope 3.2.3.2 · not patched"),
+            ImageKind.EuroScope3232 => (Severity.Success, $"EuroScope 3.2.3.2 · {Describe(_state.Value.Patches)}"),
+            ImageKind.Modified => (Severity.Warning, "EuroScope 3.2.3.2 · patched differently. Apply to repair it."),
+            ImageKind.Unsupported => (Severity.Error, "Not EuroScope 3.2.3.2. The patch only supports that version."),
             _ => (Severity.Error, _readError ?? "Can't read the file."),
         };
         SetSymbol(StateIcon, severity);
@@ -123,12 +124,12 @@ public partial class MainWindow : Window
     private void UpdateApply()
     {
         ApplyButton.IsEnabled = !_busy && !_euroScopeRunning
-            && _state is ImageState.Original or ImageState.Borderless or ImageState.Modified
-            && SelectedMode is { } mode && EuroScopeImage.ToState(mode) != _state;
+            && _state?.Kind is ImageKind.EuroScope3232 or ImageKind.Modified
+            && ImageState.With(Selected) != _state;
         ApplyText.Text = _busy ? "Applying…" : "Apply";
     }
 
-    private void Mode_Checked(object sender, RoutedEventArgs e)
+    private void Patch_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded) return;
         _result = null;
@@ -156,20 +157,29 @@ public partial class MainWindow : Window
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedMode is not { } mode) return;
+        var patches = Selected;
         _busy = true;
         UpdateApply();
         var (exit, detail) = Elevation.IsElevated
-            ? await Task.Run(() => Applier.Run(_exe, mode))
-            : await Applier.RunElevatedAsync(_exe, mode);
+            ? await Task.Run(() => Applier.Run(_exe, patches))
+            : await Applier.RunElevatedAsync(_exe, patches);
         _busy = false;
-        _result = Describe(exit, detail, mode);
+        _result = Describe(exit, detail, patches);
         Refresh();
     }
 
-    private static (Severity, string) Describe(ApplyExit exit, string? detail, PatchMode mode)
+    private static string Describe(Patches patches) => patches switch
     {
-        var done = mode == PatchMode.Original ? "EuroScope.exe is the original again." : $"EuroScope.exe now has the {mode} patch.";
+        Patches.Borderless => "borderless window",
+        Patches.Stereographic => "globe-correct map",
+        _ => "borderless window, globe-correct map",
+    };
+
+    private static (Severity, string) Describe(ApplyExit exit, string? detail, Patches patches)
+    {
+        var done = patches == Patches.None
+            ? "EuroScope.exe is the original again."
+            : $"EuroScope.exe now has: {Describe(patches)}.";
         return exit switch
         {
             ApplyExit.Written => (Severity.Success, done),
