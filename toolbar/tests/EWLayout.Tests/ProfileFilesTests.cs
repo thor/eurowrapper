@@ -224,6 +224,14 @@ public sealed class ProfileFilesTests : IDisposable
     }
 
     [Fact]
+    public void MainAsrInASiblingFolderIsOutsideTheProfileFolder()
+    {
+        // "<root>2" starts with "<root>" but is another folder.
+        var s = _box.Settings with { MainAsr = _box.Root + @"2\Radar.asr", NoPlugin = true };
+        Assert.Throws<LayoutException>(() => ProfileFiles.WriteMainProfile(s));
+    }
+
+    [Fact]
     public void MainProfileLoadsThePlugin()
     {
         var prf = Latin1.ReadAllLines(ProfileFiles.WriteMainProfile(_box.Settings));

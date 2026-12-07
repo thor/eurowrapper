@@ -108,8 +108,6 @@ public static partial class ProfileFiles
     /// </summary>
     public static string WriteMainProfile(LayoutSettings s)
     {
-        if (!s.MainAsr.StartsWith(s.DataFolder, StringComparison.OrdinalIgnoreCase))
-            throw new LayoutException($"MainAsr must be inside the profile folder {s.DataFolder}.");
         var prf = Path.Combine(s.DataFolder, $"{Prefix} main.prf");
         var profileLines = Latin1.ReadAllLines(s.EffectiveMainProfile);
         string[] pluginLines = [];
@@ -301,8 +299,9 @@ public static partial class ProfileFiles
 
     private static string Flag(bool on) => on ? "1" : "0";
 
+    // The separator keeps a sibling folder such as "EuroScope2" out.
     private static string Relative(LayoutSettings s, string path) =>
-        path.StartsWith(s.DataFolder, StringComparison.OrdinalIgnoreCase)
+        path.StartsWith(s.DataFolder + '\\', StringComparison.OrdinalIgnoreCase)
             ? path[s.DataFolder.Length..]
             : throw new LayoutException($"{path} is outside the profile folder {s.DataFolder}.");
 
