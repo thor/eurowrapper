@@ -68,6 +68,8 @@ public partial class MainWindow : Window
             StereographicCheck.IsChecked = shown.HasFlag(Patches.Stereographic);
             FollowDragCheck.IsChecked = shown.HasFlag(Patches.FollowDrag);
             LoadingCheck.IsChecked = shown.HasFlag(Patches.LoadingNotification);
+            // The header shows Stereographic; open the row when the file has the option it hides. Never close it on the user.
+            if (shown.HasFlag(Patches.FollowDrag)) MapExpander.IsExpanded = true;
         }
         ShowState();
         ShowInfo();
@@ -178,7 +180,7 @@ public partial class MainWindow : Window
     {
         patches.HasFlag(Patches.Borderless) ? "borderless window" : null,
         patches.HasFlag(Patches.HideableStatusLine) ? "hideable status line" : null,
-        patches.HasFlag(Patches.Stereographic) ? "globe-correct map" : null,
+        patches.HasFlag(Patches.Stereographic) ? "stereographic projection" : null,
         patches.HasFlag(Patches.FollowDrag) ? "centre follows while dragging" : null,
         patches.HasFlag(Patches.LoadingNotification) ? "loading notification" : null,
     }.OfType<string>());
