@@ -22,7 +22,7 @@ public static partial class ProfileFiles
     {
         var result = new Dictionary<string, string>();
         if (plan.Airports.Count == 0) return result;
-        var asrDir = Path.Combine(Path.GetDirectoryName(s.Asr)!, Prefix);
+        var asrDir = Path.Combine(Path.GetDirectoryName(s.FallbackGroundASR)!, Prefix);
         Directory.CreateDirectory(asrDir);
         var profileLines = Latin1.ReadAllLines(s.Profile);
         var plugin = s.UsePlugin ? InstallPlugin(s, progress) : null;
@@ -66,13 +66,13 @@ public static partial class ProfileFiles
 
     /// <summary>
     /// The ASR an airport window starts from: the user's own "&lt;ICAO&gt; GROUND.asr" or
-    /// "&lt;ICAO&gt; GND.asr" beside <see cref="LayoutSettings.Asr"/>, else Asr itself.
+    /// "&lt;ICAO&gt; GND.asr" beside <see cref="LayoutSettings.FallbackGroundASR"/>, else FallbackGroundASR itself.
     /// </summary>
     public static string AirportAsr(LayoutSettings s, string icao)
     {
-        var dir = Path.GetDirectoryName(s.Asr)!;
+        var dir = Path.GetDirectoryName(s.FallbackGroundASR)!;
         return GroundAsrKinds.Select(kind => Path.Combine(dir, $"{icao.ToUpperInvariant()} {kind}.asr"))
-                             .FirstOrDefault(File.Exists) ?? s.Asr;
+                             .FirstOrDefault(File.Exists) ?? s.FallbackGroundASR;
     }
 
     private static readonly string[] GroundAsrKinds = ["GROUND", "GND"];
@@ -102,7 +102,7 @@ public static partial class ProfileFiles
     }
 
     /// <summary>
-    /// Writes "EW main.prf": the main profile with MainAsr as the ASR opened at startup, loading the
+    /// Writes "EW main.prf": the main profile with MainASR as the ASR opened at startup, loading the
     /// plug-in, so `.ew status` works there too. Returns its path. The plug-in copy is the one
     /// <see cref="WriteAirportFiles"/> keeps current; it is installed here only when missing.
     /// </summary>
@@ -115,11 +115,11 @@ public static partial class ProfileFiles
         {
             var target = InstalledPluginPath(s);
             if (!File.Exists(target)) InstallPlugin(s, new Progress<string>());
-            pluginLines = PluginLines(s, target, Latin1.ReadAllLines(s.MainAsr), profileLines);
+            pluginLines = PluginLines(s, target, Latin1.ReadAllLines(s.MainASR), profileLines);
         }
         Latin1.WriteAllLines(prf, [
             .. profileLines.Where(l => !l.StartsWith("RecentFiles\tRecent1\t", StringComparison.OrdinalIgnoreCase)),
-            $"RecentFiles\tRecent1\t{Relative(s, s.MainAsr)}",
+            $"RecentFiles\tRecent1\t{Relative(s, s.MainASR)}",
             .. pluginLines]);
         return prf;
     }

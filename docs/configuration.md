@@ -5,7 +5,7 @@ EuroWrapper reads `EW settings.json` from your EuroScope folder (`%APPDATA%\Euro
 ```json
 {
   "Profile": "%APPDATA%\\EuroScope\\My GND.prf",
-  "Asr": "%APPDATA%\\EuroScope\\ASR\\Ground.asr",
+  "FallbackGroundASR": "%APPDATA%\\EuroScope\\ASR\\Ground.asr",
   "MarginMeters": 150,
   "AirportLists": ["METAR", "DEP"]
 }
@@ -17,8 +17,8 @@ EuroWrapper reads `EW settings.json` from your EuroScope folder (`%APPDATA%\Euro
 |---|---|
 | `Profile` | The profile airport windows start from. Its folder gets every file EuroWrapper writes. The only required setting; the toolbar sets it the first time. |
 | `SectorProfile` | The profile whose sector file EuroWrapper measures airports with. Default: `Profile`. |
-| `Asr` | The ASR airport windows start from. Default: `MainAsr`. An airport with its own `<ICAO> GROUND.asr` or `<ICAO> GND.asr` in the same folder starts from that one instead, with its display type, plug-in settings and visible items. EuroWrapper sets its frame, keeps it north-up and uses the profile's sector file. |
-| `MainProfile`, `MainAsr` | The radar window's profile and ASR. `MainProfile` defaults to `Profile`, and `MainAsr` to the ASR on the main profile's first fast key, or else the one it opened last. |
+| `FallbackGroundASR` | The ASR an airport window starts from when the airport has no ASR of its own. An airport's own ASR is `<ICAO> GROUND.asr` or `<ICAO> GND.asr` in this ASR's folder; its window keeps that ASR's display type, plug-in settings and visible items. Either way, EuroWrapper sets the frame, keeps it north-up and uses the profile's sector file. Default: `MainASR`. |
+| `MainProfile`, `MainASR` | The radar window's profile and ASR. `MainProfile` defaults to `Profile`, and `MainASR` to the ASR on the main profile's first fast key, or else the one it opened last. |
 | `Mode` | `Fill` or `Compact`: how the screen is shared. `EWLayout.exe` only; the toolbar uses its menu. |
 | `NoMain` | `true` leaves out the radar window. `EWLayout.exe` only; the toolbar uses its menu. |
 | `MarginMeters` | Extra space around each airport. Default: 100. |

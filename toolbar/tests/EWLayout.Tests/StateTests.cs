@@ -76,7 +76,7 @@ public sealed class StateTests : IDisposable
         File.WriteAllText(_box.File("EW settings.json"), $$"""{ "Profile": {{System.Text.Json.JsonSerializer.Serialize(_box.File("Ground.prf"))}} }""");
         var s = LayoutSettings.Load(_box.File("EW settings.json"));
         // Ground.prf's first fast key opens \ASR\Old.asr.
-        Assert.Equal((_box.File("Ground.prf"), _box.File(@"ASR\Old.asr"), _box.File(@"ASR\Old.asr")), (s.SectorProfile, s.MainAsr, s.Asr));
+        Assert.Equal((_box.File("Ground.prf"), _box.File(@"ASR\Old.asr"), _box.File(@"ASR\Old.asr")), (s.SectorProfile, s.MainASR, s.FallbackGroundASR));
     }
 
     [Fact]

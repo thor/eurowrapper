@@ -54,8 +54,8 @@ internal sealed class Sandbox : IDisposable
         {
             Profile = File("Ground.prf"),
             SectorProfile = File("Sector.prf"),
-            Asr = File(@"ASR\Ground.asr"),
-            MainAsr = File(@"ASR\Radar.asr"),
+            FallbackGroundASR = File(@"ASR\Ground.asr"),
+            MainASR = File(@"ASR\Radar.asr"),
             PluginPath = File("EWPlugin.dll"),
         };
     }

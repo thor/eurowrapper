@@ -86,7 +86,7 @@ EWPatcher's **Loading notification** patch (`LoadingNotification`, `LoadingNotif
 
 ### Processes
 
-- EW windows are recognised by command line: `EuroScope.exe "<profile folder>\EW <ICAO>.prf"`, and `EW main.prf` for the main window (a copy of the main profile opening `MainAsr`, `Norway RADAR.asr`).
+- EW windows are recognised by command line: `EuroScope.exe "<profile folder>\EW <ICAO>.prf"`, and `EW main.prf` for the main window (a copy of the main profile opening `MainASR`, `Norway RADAR.asr`).
 - A profile copied elsewhere still connects: a test window started from a sandbox copy of the main profile came up connected through the user's running session, with live traffic.
 
 ## Reading EuroScope's code

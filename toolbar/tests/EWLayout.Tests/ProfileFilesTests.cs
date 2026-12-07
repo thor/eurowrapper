@@ -227,7 +227,7 @@ public sealed class ProfileFilesTests : IDisposable
     public void MainAsrInASiblingFolderIsOutsideTheProfileFolder()
     {
         // "<root>2" starts with "<root>" but is another folder.
-        var s = _box.Settings with { MainAsr = _box.Root + @"2\Radar.asr", NoPlugin = true };
+        var s = _box.Settings with { MainASR = _box.Root + @"2\Radar.asr", NoPlugin = true };
         Assert.Throws<LayoutException>(() => ProfileFiles.WriteMainProfile(s));
     }
 
@@ -267,7 +267,7 @@ public sealed class RealProfileTests
             Assert.Skip($"Needs the user's EuroScope profile: {ex.Message}");
             return;
         }
-        Assert.SkipUnless(File.Exists(real.Profile) && File.Exists(real.Asr) && File.Exists(real.SectorProfile), "Needs the user's EuroScope profile.");
+        Assert.SkipUnless(File.Exists(real.Profile) && File.Exists(real.FallbackGroundASR) && File.Exists(real.SectorProfile), "Needs the user's EuroScope profile.");
         using var box = new Sandbox();
         string Copy(string path)
         {
@@ -279,7 +279,7 @@ public sealed class RealProfileTests
         foreach (var line in Latin1.ReadAllLines(real.Profile))
             if (line.Split('\t') is ["Settings", var key, var rel] && key.StartsWith("Settingsfile", StringComparison.OrdinalIgnoreCase))
                 Copy(Path.Combine(real.DataFolder, rel.TrimStart('\\')));
-        var s = real with { Profile = Copy(real.Profile), Asr = Copy(real.Asr), MainAsr = box.File(@"ASR\Radar.asr"), PluginPath = box.File("EWPlugin.dll") };
+        var s = real with { Profile = Copy(real.Profile), FallbackGroundASR = Copy(real.FallbackGroundASR), MainASR = box.File(@"ASR\Radar.asr"), PluginPath = box.File("EWPlugin.dll") };
 
         var plan = Planner.Plan(s, ["ENGM"], Sandbox.WorkArea);
         var prf = Latin1.ReadAllLines(ProfileFiles.WriteAirportFiles(s, plan, new Lines())["ENGM"]);

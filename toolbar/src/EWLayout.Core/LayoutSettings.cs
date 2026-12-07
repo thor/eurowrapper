@@ -36,12 +36,12 @@ public sealed record LayoutSettings
     public string Profile { get; init; } = "";
     /// <summary>The profile whose sector file the airports are measured with. Default: <see cref="Profile"/>.</summary>
     public string SectorProfile { get; init; } = "";
-    /// <summary>The ASR airport windows start from. Default: <see cref="MainAsr"/>.</summary>
-    public string Asr { get; init; } = "";
-    /// <summary>The main window's profile; null means <see cref="Profile"/>. It is started as "EW main.prf", a copy opening <see cref="MainAsr"/>.</summary>
+    /// <summary>The ASR airport windows start from. Default: <see cref="MainASR"/>.</summary>
+    public string FallbackGroundASR { get; init; } = "";
+    /// <summary>The main window's profile; null means <see cref="Profile"/>. It is started as "EW main.prf", a copy opening <see cref="MainASR"/>.</summary>
     public string? MainProfile { get; init; }
     /// <summary>The main window's ASR. Default: the ASR on the main profile's first fast key, else the one it opened last.</summary>
-    public string MainAsr { get; init; } = "";
+    public string MainASR { get; init; } = "";
     public bool NoMain { get; init; }
     /// <summary>Also send ".center ICAO", framing each airport symmetrically around its reference point.</summary>
     public bool CenterCommand { get; init; }
@@ -161,14 +161,14 @@ public sealed record LayoutSettings
         var profile = Expand(settings.Profile);
         CheckProfile(profile);
         var mainProfile = string.IsNullOrEmpty(settings.MainProfile) ? null : Expand(settings.MainProfile);
-        var mainAsr = string.IsNullOrEmpty(settings.MainAsr) ? LastAsr(mainProfile ?? profile, path) : Expand(settings.MainAsr);
+        var mainAsr = string.IsNullOrEmpty(settings.MainASR) ? LastAsr(mainProfile ?? profile, path) : Expand(settings.MainASR);
         return settings with
         {
             Profile = profile,
             SectorProfile = string.IsNullOrEmpty(settings.SectorProfile) ? profile : Expand(settings.SectorProfile),
-            Asr = string.IsNullOrEmpty(settings.Asr) ? mainAsr : Expand(settings.Asr),
+            FallbackGroundASR = string.IsNullOrEmpty(settings.FallbackGroundASR) ? mainAsr : Expand(settings.FallbackGroundASR),
             MainProfile = mainProfile,
-            MainAsr = mainAsr,
+            MainASR = mainAsr,
             EuroScope = Expand(settings.EuroScope),
             PluginPath = Expand(settings.PluginPath),
         };
@@ -222,7 +222,7 @@ public sealed record LayoutSettings
         var rel = AsrKeys
             .Select(key => lines.FirstOrDefault(l => l.StartsWith(key, StringComparison.OrdinalIgnoreCase))?[key.Length..])
             .FirstOrDefault(r => !string.IsNullOrWhiteSpace(r))
-            ?? throw new LayoutException($"{System.IO.Path.GetFileName(profile)} has opened no ASR yet: open one in EuroScope with it, or set MainAsr in {settingsFile}.");
+            ?? throw new LayoutException($"{System.IO.Path.GetFileName(profile)} has opened no ASR yet: open one in EuroScope with it, or set MainASR in {settingsFile}.");
         return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(profile)!, rel.TrimStart('\\'));
     }
 

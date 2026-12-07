@@ -84,7 +84,7 @@ EuroWrapper reads `EW settings.json` from your EuroScope folder (`%APPDATA%\Euro
 ```json
 {
   "Profile": "%APPDATA%\\EuroScope\\My GND.prf",
-  "Asr": "%APPDATA%\\EuroScope\\ASR\\Ground.asr",
+  "FallbackGroundASR": "%APPDATA%\\EuroScope\\ASR\\Ground.asr",
   "AirportLists": ["METAR", "DEP"]
 }
 ```
