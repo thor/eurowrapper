@@ -14,7 +14,7 @@ constexpr auto name = "EuroWrapper";
 }
 
 Plugin::Plugin()
-    : CPlugIn(EuroScopePlugIn::COMPATIBILITY_CODE, name, "1.1.0", "EuroWrapper", "EuroWrapper"),
+    : CPlugIn(EuroScopePlugIn::COMPATIBILITY_CODE, name, EW_VERSION,"EuroWrapper", "EuroWrapper"),
       channel_{[this](std::string_view text) { return onChannelMessage(text); }} {}
 
 EuroScopePlugIn::CRadarScreen* Plugin::OnRadarScreenCreated(const char*, bool, bool geoReferenced, bool, bool) {

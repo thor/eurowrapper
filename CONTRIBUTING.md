@@ -9,7 +9,7 @@ Each tool has its own top-level folder and its own build:
 | Folder | What it is |
 |---|---|
 | `toolbar/` | C# (.NET 10): the layout engine `EWLayout.Core`, the WPF toolbar `EWToolbar.exe` and the command line `EWLayout.exe`. |
-| `plugin/` | C++: the EuroScope plug-in `EWPlugin.dll`, built by `plugin\build.cmd`. |
+| `plugin/` | C++: the EuroScope plug-in `EWPlugin.dll`, built by `plugin\build.ps1`. |
 | `patcher/` | C# (.NET 10): `EWPatcher.exe`, which patches `EuroScope.exe`. Its machine-code sources are in `patcher/caves`. |
 | `logo/` | SVG sources of the logos; `mise run logo` renders the committed `.png` and `.ico` files. |
 | `docs/` | [EuroScope.md](docs/EuroScope.md): how EuroScope behaves, what its machine code showed, and how the patches work. |
@@ -20,11 +20,12 @@ Each tool has its own top-level folder and its own build:
 
 - Windows, and EuroScope 3.2.3.2. The plug-in builds against the SDK in EuroScope's program folder (`C:\Program Files (x86)\EuroScope` by default; set `EUROSCOPE_DIR` to use another folder).
 - Visual Studio 2022 Build Tools with the C++ workload, for the plug-in and for `mise run caves`.
+- [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows) (`pwsh`), for the plug-in's build script.
 - [mise](https://mise.jdx.dev): `mise install` sets up the .NET 10 SDK, Python and resvg that the tasks use.
 
 ## Tasks
 
-All tasks run in `cmd`. `mise tasks` lists them.
+All tasks run in `cmd`; the plug-in's build script runs in `pwsh`. `mise tasks` lists them.
 
 | Command | What it does |
 |---|---|
@@ -41,7 +42,7 @@ All tasks run in `cmd`. `mise tasks` lists them.
 | `mise run logo` | Renders the logos. |
 | `mise run clean` | Removes the plug-in, toolbar and patcher build output. |
 
-Without mise, run `plugin\build.cmd` for the plug-in, and `dotnet publish src/<project> -c Release -o bin` in `toolbar` or `patcher`.
+Without mise, run `pwsh plugin\build.ps1` for the plug-in, and `dotnet publish src/<project> -c Release -o bin` in `toolbar` or `patcher`.
 
 ## Testing
 

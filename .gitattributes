@@ -1,2 +1,0 @@
-# cmd.exe misreads labels in files with LF line endings.
-*.cmd text eol=crlf

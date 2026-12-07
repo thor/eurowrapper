@@ -9,6 +9,11 @@
       "component": "patcher",
       "changelog-path": "CHANGELOG.md"
     },
+    "plugin": {
+      "release-type": "simple",
+      "component": "plugin",
+      "changelog-path": "CHANGELOG.md"
+    },
     "toolbar": {
       "release-type": "simple",
       "component": "toolbar",

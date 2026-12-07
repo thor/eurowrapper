@@ -8,8 +8,8 @@ python = "3.15"
 
 [tasks.build]
 description = "Build the EuroScope plug-in (plugin/bin/EWPlugin.dll)"
-run = "plugin\\build.cmd Plugin"
-sources = ["plugin/src/**/*", "plugin/build.cmd"]
+run = "pwsh -NoProfile -File plugin/build.ps1 Plugin"
+sources = ["plugin/src/**/*", "plugin/build.ps1", "plugin/version.txt"]
 outputs = ["plugin/bin/EWPlugin.dll"]
 
 [tasks."build:toolbar"]
@@ -28,7 +28,7 @@ run = "dotnet publish src/EWPatcher -c Release -o bin --nologo"
 
 [tasks."test:plugin"]
 description = "Build and run the plug-in's unit tests"
-run = "plugin\\build.cmd Tests"
+run = "pwsh -NoProfile -File plugin/build.ps1 Tests"
 
 [tasks."test:toolbar"]
 description = "Toolbar and layout engine tests (starts no EuroScope; writes only temp folders)"

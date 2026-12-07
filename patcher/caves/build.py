@@ -3,7 +3,7 @@
     python patcher/caves/build.py [file.asm ...]    (mise run caves)
 
 Needs MASM (ml.exe) from the Visual Studio C++ build tools, found with vswhere like
-plugin/build.cmd. Refuses a cave that needs relocations: the patch section has none, so every
+plugin/build.ps1. Refuses a cave that needs relocations: the patch section has none, so every
 address must be reached relative to the code. Prints each public label's offset, for the jumps
 that enter the cave.
 """
