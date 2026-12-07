@@ -38,9 +38,11 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
    mise run patcher
    ```
 
-   Or run `patcher\bin\EWPatcher.exe` once `mise run build:patcher` has built it. The patcher shows whether `EuroScope.exe` is patched. Close EuroScope, pick a window style and press Apply, then approve the Windows administrator prompt.
-   - **Borderless**: resizable, with no Windows title bar. You drag the window by EuroScope's own title bar.
-   - **Original**: removes the patch.
+   Or run `patcher\bin\EWPatcher.exe` once `mise run build:patcher` has built it. The patcher shows whether `EuroScope.exe` is patched. Close EuroScope, tick the patches you want and press Apply, then approve the Windows administrator prompt. The two patches are independent:
+   - **Borderless window**: resizable, with no Windows title bar. You drag the window by EuroScope's own title bar.
+   - **Globe-correct map (stereographic)**: see [Globe-correct map](#globe-correct-map).
+
+   Untick both and Apply to put back the original.
 
    The patcher only changes the original 3.2.3.2 file, or one it patched itself. The first time it patches, it keeps the original as `EuroScope.exe.orig`.
 
@@ -96,7 +98,7 @@ EuroWrapper remembers your airports and toolbar settings between sessions.
 
 EuroScope draws the map flat: it stretches everything east–west the further you are north or south of the map's centre point, so headings, angles and range rings drift. With the centre at Gardermoen, a heading at Tromsø can be drawn 10° off, and the airspace there is 43% too wide.
 
-Turn on **Globe-correct map (stereographic)** in the right-click menu (or `--stereo`), then press Apply. Every EuroWrapper window, the main one included, then draws a stereographic map: headings and angles are true everywhere, circles stay circles, and distances are within 1% across Norway. North tilts slightly away from the centre point, as on a real radar display. Turn it off and Apply to get EuroScope's own map back. It needs the plug-in and EuroScope 3.2.3.2; other versions stay flat and the toolbar says so. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
+In the patcher, tick **Globe-correct map (stereographic)** and press Apply, with EuroScope closed. Every EuroScope window, EuroWrapper's or not, then draws a stereographic map from the moment it opens: headings and angles are true everywhere, circles stay circles, and distances are within 1% across Norway. North tilts slightly away from the centre point, as on a real radar display. Untick it and Apply to get EuroScope's own map back. The EuroWrapper plug-in frames airport windows in whichever map the patcher installed; `.ew status` shows which. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
 
 ### From the command line
 
@@ -109,7 +111,7 @@ toolbar\bin\EWLayout.exe --stop           # close every EuroWrapper window
 toolbar\bin\EWLayout.exe --plan ENGM ENBR # print the layout without opening anything
 ```
 
-Options: `--mode Fill|Compact`, `--no-main`, `--center`, `--no-plugin`, `--stereo`, and `--settings <file>` (see below). `EWLayout.exe --help` lists them. `mise run layout`, `mise run stop` and `mise run plan ENGM ENBR` run the same commands.
+Options: `--mode Fill|Compact`, `--no-main`, `--center`, `--no-plugin`, and `--settings <file>` (see below). `EWLayout.exe --help` lists them. `mise run layout`, `mise run stop` and `mise run plan ENGM ENBR` run the same commands.
 
 ## Configuration
 
@@ -136,7 +138,6 @@ EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDA
 | `AirportLists` | The lists airport windows show: EuroScope list names (such as `DEP` or `SIL`), screen panels (`METAR`, `CONTROLLERS`, `AIRCRAFT`) and plug-in list titles (such as `SECTOR LIST`). Default: `["METAR"]`. |
 | `AirportSettings` | EuroScope settings airport windows change, per airport (see below). Default: chat handler display levels 0, METAR panel in the top right corner. |
 | `NoPlugin` | `true` frames airport windows without the plug-in. |
-| `Stereographic` | `true` draws every window with a globe-correct map (see [Globe-correct map](#globe-correct-map)). The toolbar starts from it, then remembers its own menu choice. |
 | `EuroScope`, `PluginPath` | Where `EuroScope.exe` and `EWPlugin.dll` are. |
 
 ### Airport window settings
@@ -161,7 +162,7 @@ The window measurements (`ToolbarHeight`, `MessageAreaHeight`, `CommandBarHeight
 
 EuroWrapper measures each airport from your sector file, then works out the largest common scale at which every airport fits beside the main window. It writes a profile and an ASR for each window and starts EuroScope with them. All generated files start with `EW`, and EuroWrapper rewrites them on every Apply. Your own profiles, ASRs and settings files are never changed.
 
-The EuroWrapper plug-in runs inside every EuroWrapper window. In airport windows it frames the airport as soon as the window opens and keeps it framed when the window changes size. In every window it switches the map projection, and it answers the toolbar directly, so Apply doesn't have to wait or type commands.
+The EuroWrapper plug-in runs inside every EuroWrapper window. In airport windows it frames the airport as soon as the window opens and keeps it framed when the window changes size. It answers the toolbar directly, so Apply doesn't have to wait or type commands.
 
 EuroWrapper recognises its own windows by the profile they were started with. Any EuroScope you start yourself is left alone.
 
@@ -185,6 +186,7 @@ EuroWrapper recognises its own windows by the profile they were started with. An
 | `mise run toolbar` | Starts the toolbar. |
 | `mise run layout` | Opens or updates the layout from the command line. |
 | `mise run stop` | Closes every EuroWrapper window. |
+| `mise run caves` | Assembles the patcher's machine-code sources in `patcher\caves` and prints the bytes the patch files carry. |
 | `mise run clean` | Removes the plug-in, toolbar and patcher build output. |
 
 Versions and changelogs come from [release-please](https://github.com/googleapis/release-please): each tool (the toolbar and the patcher) is released on its own, with tags like `patcher-v1.1.0`. Write commit messages as Conventional Commits with the tool as scope, for example `feat(patcher): …` or `fix(patcher): …`. The patcher shows its version in its title bar and under the ⓘ button.
