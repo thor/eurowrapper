@@ -39,6 +39,19 @@ void Plugin::collapseStartupChat() {
     if (!startupChatCollapsed_) startupChatCollapsed_ = pressEscape();
 }
 
+protocol::Reply Plugin::setStatusLine(StatusLine mode) {
+    const auto reply = ew::setStatusLine(mode);
+    pendingStatusLine_ = reply == protocol::Reply::NotReady ? std::optional{mode} : std::nullopt;
+    if (reply == protocol::Reply::Unsupported && mode != StatusLine::Shown) {
+        report(*this, "This EuroScope.exe can't hide its status line: apply EWPatcher's \"Hideable status line\" patch.");
+    }
+    return reply;
+}
+
+void Plugin::applyPendingStatusLine() {
+    if (pendingStatusLine_) setStatusLine(*pendingStatusLine_);
+}
+
 void Plugin::report(EuroScopePlugIn::CPlugIn& plugin, std::string_view message) {
     const std::string text{message};
     plugin.DisplayUserMessage(name, name, text.c_str(), true, false, false, false, false);

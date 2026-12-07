@@ -1,8 +1,13 @@
 #pragma once
 
+#include "Win32.h"
+
 #include <string_view>
 
 namespace ew {
+
+// EuroScope's main dialog in this process, which holds the command line; null until it is up.
+HWND euroScopeDialog();
 
 // Types a command into this EuroScope process's own command line and presses Enter. The keys are
 // posted, so EuroScope handles them after the current message, like a real key press.

@@ -70,6 +70,13 @@ ParseResult parseCentre(std::span<const std::string_view> args) {
     return Command{CentreProjection{args[0] | std::views::transform(toUpper) | std::ranges::to<std::string>()}};
 }
 
+ParseResult parseStatusLine(std::span<const std::string_view> args) {
+    if (args.size() == 1 && args[0] == "shown") return Command{SetStatusLine{StatusLine::Shown}};
+    if (args.size() == 1 && args[0] == "chatonly") return Command{SetStatusLine{StatusLine::ChatOnly}};
+    if (args.size() == 1 && args[0] == "hidden") return Command{SetStatusLine{StatusLine::Hidden}};
+    return std::unexpected{ParseError{".ew statusline shown|chatonly|hidden"}};
+}
+
 }  // namespace
 
 std::optional<ParseResult> parseCommand(std::string_view line) {
@@ -86,6 +93,7 @@ std::optional<ParseResult> parseCommand(std::string_view line) {
     if (verb == "status" && rest.empty()) return Command{ReportStatus{}};
     if (verb == "ready" && rest.empty()) return Command{QueryReady{}};
     if (verb == "dcenter") return parseCentre(rest);
+    if (verb == "statusline") return parseStatusLine(rest);
     return std::unexpected{ParseError{std::string{usage}}};
 }
 

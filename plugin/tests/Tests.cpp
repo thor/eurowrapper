@@ -98,7 +98,8 @@ void rejectsMalformedCommands() {
                                         ".ew view 60 11 0", ".ew view 91 11 0.2", ".ew view 60 181 0.2",
                                         ".ew view 60 11 0.2 -1 0", ".ew status now", ".ew zoom", ".ew dcenter",
                                         ".ew dcenter EN", ".ew dcenter ENGMX", ".ew dcenter EN-M", ".ew ready now", ".ew projection",
-                                        ".ew projection mercator", ".ew projection stereo flat", ".ew projection stereo"}) {
+                                        ".ew projection mercator", ".ew projection stereo flat", ".ew projection stereo", ".ew statusline",
+                                        ".ew statusline off", ".ew statusline Hidden", ".ew statusline hidden shown"}) {
         expect(isError(parseCommand(line)), line);
     }
 }
@@ -120,6 +121,19 @@ void keepsCentreBetweenReserves() {
     const double above = (100 + 200) / 0.5 / 110574.0;
     const double below = 200 / 0.5 / 110574.0;
     expect(approximately(area.northEast.latitude.value, 60 + above) && approximately(area.southWest.latitude.value, 60 - below), "asymmetric reserves");
+}
+
+void parsesStatusLine() {
+    for (const auto& [line, mode] : {std::pair{".ew statusline shown", StatusLine::Shown},
+                                     std::pair{".ew statusline chatonly", StatusLine::ChatOnly},
+                                     std::pair{".ew statusline hidden", StatusLine::Hidden}}) {
+        const auto command = commandOf(parseCommand(line));
+        expect(command && std::get<SetStatusLine>(*command).mode == mode, line);
+    }
+    // The values the patched EuroScope.exe takes.
+    expect(std::to_underlying(StatusLine::Shown) == 1 && std::to_underlying(StatusLine::ChatOnly) == 2 &&
+               std::to_underlying(StatusLine::Hidden) == 3,
+           "status line modes match the patch");
 }
 
 constexpr double radiansPerDegree = std::numbers::pi / 180.0;
@@ -349,7 +363,7 @@ int main(int argc, char** argv) {
 
     const std::vector<std::function<void()>> tests{ignoresOtherCommands, parsesView,  parsesViewWithReserves,
                                                     parsesReleaseAndStatus, parsesCentreAndReady, channelRoundTrip, rejectsMalformedCommands,
-                                                    centresViewWithoutReserves, keepsCentreBetweenReserves,
+                                                    centresViewWithoutReserves, keepsCentreBetweenReserves, parsesStatusLine,
                                                     stereographicMatchesFlatScaleAtCentre, stereographicRoundTrips,
                                                     stereographicKeepsHeadingsFarFromCentre, stereographicRadiusFollowsDistance,
                                                     stereographicStaysFiniteAtAntipode, formatsSectorCoordinates, matchesRelocatedCode,

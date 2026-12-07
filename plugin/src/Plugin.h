@@ -4,7 +4,9 @@
 #include "EuroScopeSdk.h"
 #include "ExeProjection.h"
 #include "Protocol.h"
+#include "StatusLine.h"
 
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -31,12 +33,18 @@ public:
     // the user opens, is left alone.
     void collapseStartupChat();
 
+    // EuroScope's status line, for the whole window. Asked before the window is up (an ASR loading
+    // at startup), it is applied on a later refresh.
+    protocol::Reply setStatusLine(StatusLine mode);
+    void applyPendingStatusLine();
+
 private:
     protocol::Reply onChannelMessage(std::string_view text);
 
     std::vector<Screen*> screens_;  // not owned: each screen deletes itself when its ASR closes
     Channel channel_;
     bool startupChatCollapsed_ = false;
+    std::optional<StatusLine> pendingStatusLine_;
     ExeProjection projection_ = ExeProjection::ofThisProcess();  // the exe's code never changes while it runs
 };
 

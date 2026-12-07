@@ -41,6 +41,11 @@ HWND commandEdit() {
 
 }  // namespace
 
+HWND euroScopeDialog() {
+    const HWND edit = commandEdit();
+    return edit ? GetParent(edit) : nullptr;
+}
+
 bool typeCommand(std::string_view command) {
     const HWND edit = commandEdit();
     if (!edit) return false;

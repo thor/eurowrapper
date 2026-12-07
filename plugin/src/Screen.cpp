@@ -63,6 +63,7 @@ protocol::Reply Screen::execute(const Command& command) {
                               return Reply::Ok;
                           },
                           [this](const QueryReady&) { return asrLoaded_ ? Reply::Ok : Reply::NotReady; },
+                          [this](const SetStatusLine& set) { return plugin_.setStatusLine(set.mode); },
                       },
                       command);
 }
@@ -87,8 +88,10 @@ void Screen::OnAsrContentLoaded(bool) {
 
 // Generated ASRs carry the window's view, so a new window comes up framed without being told.
 void Screen::loadFromAsr() {
-    // The centre first: .dcenter moves the view, which .ew view then sets.
-    for (const auto& [variable, prefix] : {std::pair{"Dcenter", ".ew dcenter "}, std::pair{"View", ".ew view "}}) {
+    // The centre first: .dcenter moves the view, which .ew view then sets. The status line changes
+    // the radar area, which the view follows on its own.
+    for (const auto& [variable, prefix] : {std::pair{"StatusLine", ".ew statusline "}, std::pair{"Dcenter", ".ew dcenter "},
+                                           std::pair{"View", ".ew view "}}) {
         const char* value = GetDataFromAsr(variable);
         if (!value || !*value) continue;
         if (const auto parsed = parseCommand(std::string{prefix} + value); parsed && *parsed) execute(**parsed);
@@ -98,7 +101,10 @@ void Screen::loadFromAsr() {
 void Screen::OnRefresh(HDC, int phase) {
     if (phase != EuroScopePlugIn::REFRESH_PHASE_AFTER_LISTS) return;
     // The first refresh after the ASR loads: the window is up and its command line exists.
-    if (asrLoaded_) plugin_.collapseStartupChat();
+    if (asrLoaded_) {
+        plugin_.collapseStartupChat();
+        plugin_.applyPendingStatusLine();
+    }
     if (!view_) return;
     if (radarArea() != appliedTo_) apply();
 }
