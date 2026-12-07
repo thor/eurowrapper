@@ -54,4 +54,4 @@ Live tests open EuroScope windows. Run them against a sandbox, so they leave you
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) with the tool as scope: `feat(patcher): …`, `fix(toolbar): …`, `docs: …`.
 
-[release-please](https://github.com/googleapis/release-please) reads them to pick each tool's next version and write its `CHANGELOG.md`. Each tool is released on its own, with tags like `patcher-v1.1.0`; its version is in `<tool>/version.txt`, which only release-please writes. The configuration is in `.github/`. AGENTS.md lists the steps to add a new tool.
+[release-please](https://github.com/googleapis/release-please) reads them to pick each tool's next version and write its `CHANGELOG.md`. Each tool is released on its own, with tags like `patcher-v0.1.0`; its version is in `<tool>/version.txt`, which only release-please writes. The configuration is in `.github/`. AGENTS.md lists the steps to add a new tool.
