@@ -34,6 +34,19 @@ internal sealed record Patch(Patches Flag, IReadOnlyList<Site> Sites, int Sectio
     public static byte[] Hex(string hex) => Convert.FromHexString(hex);
     public static byte[] Fill(byte value, int count) => Enumerable.Repeat(value, count).ToArray();
 
+    /// <summary>What .text adds to a file offset to make its VA at the preferred base.</summary>
+    public const int TextFileToVa = 0x400C00;
+
+    /// <summary>`call rel32` at .text file offset <paramref name="offset"/> to a patch's code at <paramref name="entry"/>.</summary>
+    public static byte[] CallToCave(int offset, int sectionOffset, int entry) => BranchToCave(0xE8, offset, sectionOffset, entry);
+
+    /// <summary>`jmp rel32` at .text file offset <paramref name="offset"/> to a patch's code at <paramref name="entry"/>.</summary>
+    public static byte[] JumpToCave(int offset, int sectionOffset, int entry) => BranchToCave(0xE9, offset, sectionOffset, entry);
+
+    // rel32 needs no relocation: the section keeps its distance from .text wherever the image loads.
+    private static byte[] BranchToCave(byte opcode, int offset, int sectionOffset, int entry) =>
+        [opcode, .. BitConverter.GetBytes(PatchSection.Va + sectionOffset + entry - (offset + TextFileToVa + 5))];
+
     public static byte[] Pad(byte[] b, int size)
     {
         if (b.Length > size) throw new ArgumentException($"{b.Length} bytes don't fit in {size}.", nameof(b));

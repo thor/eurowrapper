@@ -14,7 +14,6 @@ namespace EWPatcher.Core;
 internal static class StereographicPatch
 {
     private const int SectionOffset = 0x400;
-    private const int TextFileToVa = 0x400C00;
 
     // caves/Stereographic.asm as `mise run caves` prints it: toPlane at +0x00, fromPlane at +0xB0.
     private static readonly byte[] SectionCode = Hex(
@@ -24,11 +23,7 @@ internal static class StereographicPatch
 
     public static readonly Patch Patch = new(Patches.Stereographic,
     [
-        new("GetAsChxCoord -> stereographic", 0x3FB00, Hex("558BEC8079"), JumpToCave(0x3FB00, entry: 0x00)),
-        new("LoadFromScreenCoord -> stereographic", 0x3FD40, Hex("558BEC8B45"), JumpToCave(0x3FD40, entry: 0xB0)),
+        new("GetAsChxCoord -> stereographic", 0x3FB00, Hex("558BEC8079"), JumpToCave(0x3FB00, SectionOffset, entry: 0x00)),
+        new("LoadFromScreenCoord -> stereographic", 0x3FD40, Hex("558BEC8B45"), JumpToCave(0x3FD40, SectionOffset, entry: 0xB0)),
     ], SectionOffset, SectionCode);
-
-    /// <summary>`jmp` from the function at file offset <paramref name="offset"/> to the cave's <paramref name="entry"/>.</summary>
-    private static byte[] JumpToCave(int offset, int entry) =>
-        [0xE9, .. BitConverter.GetBytes(PatchSection.Va + SectionOffset + entry - (offset + TextFileToVa + 5))];
 }
