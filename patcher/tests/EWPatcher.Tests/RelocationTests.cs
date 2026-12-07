@@ -16,12 +16,28 @@ public class RelocationTests
     [Fact]
     public void NoInPlaceSiteIsUnderABaseRelocation()
     {
-        var relocated = RelocatedFileOffsets(RealImage.Require());
-        foreach (var site in PatchSites.Patches.SelectMany(p => p.Sites).Where(s => s.Offset < PatchSites.OriginalSize && !Pointers.Contains(s.Name)))
+        // The relocations of the file each patch writes: a patch may turn off the one under its site.
+        var original = RealImage.Require();
+        foreach (var patch in PatchSites.Patches)
         {
-            var changed = Enumerable.Range(0, site.Patched.Length).Where(i => site.Original[i] != site.Patched[i]).Select(i => site.Offset + i);
-            Assert.False(changed.Any(relocated.Contains), $"{site.Name} writes relocated bytes");
+            var relocated = RelocatedFileOffsets(EuroScopeImage.Apply(original, patch.Flag | patch.Requires));
+            foreach (var site in patch.Sites.Where(s => s.Offset < PatchSites.OriginalSize && !Pointers.Contains(s.Name)))
+            {
+                var changed = Enumerable.Range(0, site.Patched.Length).Where(i => site.Original[i] != site.Patched[i]).Select(i => site.Offset + i);
+                Assert.False(changed.Any(relocated.Contains), $"{site.Name} writes relocated bytes");
+            }
         }
+    }
+
+    [Fact]
+    public void StereographicTurnsOffOnlyTheRelocationsOfTheCallsItReplaces()
+    {
+        var original = RealImage.Require();
+        var removed = RelocatedFileOffsets(original).Except(RelocatedFileOffsets(EuroScopeImage.Apply(original, Patches.Stereographic))).ToHashSet();
+        var calls = StereographicPatch.Patch.Sites.Where(s => s.Name.EndsWith("-> curveAddCoord", StringComparison.Ordinal)).ToList();
+        Assert.Equal(21, calls.Count);
+        // Each call's operand, the IAT slot's address, is the 4 bytes after its FF 15.
+        Assert.Equal(calls.SelectMany(c => Enumerable.Range(c.Offset + 2, 4)).ToHashSet(), removed);
     }
 
     [Fact]

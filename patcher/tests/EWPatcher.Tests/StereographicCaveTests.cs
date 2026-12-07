@@ -49,6 +49,17 @@ public class StereographicCaveTests
     }
 
     [Fact]
+    public void AddCoordCallsGoToTheCurvingCave()
+    {
+        var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic);
+        foreach (var site in StereographicPatch.Patch.Sites.Where(s => s.Name.EndsWith("-> curveAddCoord", StringComparison.Ordinal)))
+        {
+            Assert.Equal(0xE8, bytes[site.Offset]);
+            Assert.Equal(PatchSection.Va + 0xB51, site.Offset + Patch.TextFileToVa + 5 + BitConverter.ToInt32(bytes, site.Offset + 1));
+            Assert.Equal(0x90, bytes[site.Offset + 5]);
+        }
+    }
+    [Fact]
     public void WithoutFollowDragTheDragIsUntouched()
     {
         var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic);

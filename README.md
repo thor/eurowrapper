@@ -34,8 +34,8 @@ EuroWrapper helps a VATSIM controller who works several airports at once in Euro
 3. **Patch EuroScope.** Close EuroScope and open `EWPatcher.exe`. If EuroScope isn't in `C:\Program Files (x86)\EuroScope`, pick its `EuroScope.exe`. Tick the patches you want, press Apply and approve the administrator prompt. The patches apply to every EuroScope you start, not only EuroWrapper's:
    - **Borderless window** lets EuroScope's window take any size, and stretches EuroScope's own toolbar with it. EuroWrapper's windows need it to look right.
    - **Hideable status line** lets the plug-in hide the status line below airport windows. It needs Borderless window. Other windows look unchanged.
-   - **Globe-correct map (stereographic)** draws a true map instead of a flat one (see [Globe-correct map](#globe-correct-map)).
-   - **Centre follows while dragging** moves the globe-correct map's centre during a drag too, not just when you let go. It needs Globe-correct map.
+   - **Stereographic projection** draws a globe-correct map instead of a flat one (see [Globe-correct map](#globe-correct-map)).
+   - **Centre follows while dragging**, under it, moves the map's centre during a drag too, not just when you let go. It needs Stereographic projection.
    - **Loading notification** shows EuroScope's loading progress in a small notification on the primary monitor, instead of covering the screen. Each window appears when it is ready.
 
    To undo, untick all and press Apply. The patcher patches only the original 3.2.3.2 file, or one it patched itself, and keeps the original as `EuroScope.exe.orig`. Reinstalling or updating EuroScope replaces the patched file: patch it again.
@@ -65,7 +65,7 @@ EuroWrapper remembers your airports and choices between sessions.
 
 EuroScope draws the map flat, so it stretches the map east–west the further you are from its centre point. With the centre at Oslo Gardermoen, a heading at Tromsø is drawn 10° off and the airspace there is 43% too wide.
 
-The stereographic patch fixes this in every EuroScope window: headings are true and circles stay circles. North tilts slightly away from the centre point, as on a real radar display. When you let go of a drag, the centre point moves to the middle of the window, so north is straight up where you look; with **Centre follows while dragging**, it also moves during the drag, about ten times a second, at some cost to smoothness. It conflicts with plug-ins that hook the same map functions, and plug-ins that assume north is straight up draw slightly off. It hasn't been tested with TopSky yet. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
+The stereographic patch fixes this in every EuroScope window: headings are true and circles stay circles. North tilts slightly away from the centre point, as on a real radar display. When you let go of a drag, the centre point moves to the middle of the window, so north is straight up where you look; with **Centre follows while dragging**, it also moves during the drag, about ten times a second, at some cost to smoothness. Lines along a parallel, such as the border north of Svalbard along 82° N, curve with it, as they lay along the parallel on the flat map. It conflicts with plug-ins that hook the same map functions, and plug-ins that assume north is straight up draw slightly off. It hasn't been tested with TopSky yet. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
 
 ### Hiding the status line
 

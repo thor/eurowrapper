@@ -64,6 +64,11 @@ FOLLOW_MIN_PX       equ 16       ; no re-centre for a nudge
 ; which only invalidate: ESI = the CChxView. followRelease replaces `movups xmm0, [esi+70h]`, `push 0`.
 RELEASE_BACK_VA     equ 4442B7h
 
+; CChxLine (CacheXDll.dll): the points as CChxCoord[] and their number, as AddCoord itself uses them.
+LINE_POINTS         equ 0D0h
+LINE_COUNT          equ 0D4h
+ADD_COORD_IAT       equ 55F164h  ; CChxLine::AddCoord(CChxCoord, int index), __thiscall, ret 20
+
 ; `call`/`jmp` rel32 to EuroScope's code: the section keeps its distance from .text at any base.
 CALLVA macro target
     db 0E8h
@@ -81,7 +86,7 @@ VALID equ 16
 X     equ 0
 Y     equ 8
 
-public toPlane, fromPlane, followDrag, followRelease
+public toPlane, fromPlane, followDrag, followRelease, curveAddCoord
 
 .code
 caveStart:
@@ -384,5 +389,131 @@ recentre:
     add   esp, 72
 recentreDone:
     ret
+
+; Replaces EuroScope's `call [AddCoord]` while it builds the map's lines, with AddCoord's own
+; arguments: ECX = the line, the point (CChxCoord, by value), the index (-1 appends). When the line's
+; last point and the new one lie on the same parallel, the points in between go in first, along the
+; parallel: the flat projection drew such a line straight along it, but here a straight line between
+; the two ends cuts across it (16 NM at 82 N over 30 degrees). Enough pieces that none strays more
+; than 0.005 NM from the parallel: a parallel bends like tan(lat) / R, so a piece of length L sags by
+; L^2 tan(lat) / 8R, and |dLon| R cos(lat) / pieces = L gives the count below. Any other line, and
+; any insert, is passed on unchanged.
+ARG_POINT    equ 8                ; [ebp+..] after `push ebp`
+ARG_INDEX    equ 24
+PREV         equ -40h             ; CEuroScopeCoord: the line's last point
+NEXT         equ -58h             ; CEuroScopeCoord: the new point
+WORK         equ -70h             ; CEuroScopeCoord: a point in between
+PLANE        equ -80h             ; CChxCoord
+DLON         equ -88h             ; double, degrees
+PIECES       equ -8Ch             ; dword
+PIECE        equ -90h             ; dword
+curveAddCoord:
+    push  ebp
+    mov   ebp, esp
+    push  ebx
+    push  esi
+    push  edi
+    sub   esp, 84h
+    mov   esi, ecx
+    call  curveBase
+curveBase:
+    pop   ebx
+    sub   ebx, curveBase - caveStart
+    cmp   dword ptr [ebp+ARG_INDEX], -1
+    jne   curvePlain
+    mov   eax, [esi+LINE_COUNT]
+    test  eax, eax
+    jle   curvePlain
+    shl   eax, 4
+    add   eax, [esi+LINE_POINTS]
+    sub   eax, 16
+    push  eax
+    lea   ecx, [ebp+PREV]
+    call  fromPlane
+    lea   eax, [ebp+ARG_POINT]
+    push  eax
+    lea   ecx, [ebp+NEXT]
+    call  fromPlane
+    fld   qword ptr [ebp+PREV+LAT]
+    fsub  qword ptr [ebp+NEXT+LAT]
+    fabs
+    fld   qword ptr [ebx + (kSameLatitude - caveStart)]
+    fcomip st, st(1)
+    fstp  st
+    jb    curvePlain                    ; not the same latitude (or NaN)
+    ; dLon = remainder(next - prev, 360), the short way round
+    fld   qword ptr [ebx + (kFullCircle - caveStart)]
+    fld   qword ptr [ebp+NEXT+LON]
+    fsub  qword ptr [ebp+PREV+LON]
+curveRemainder:
+    fprem1
+    fnstsw ax
+    test  ah, 4
+    jnz   curveRemainder
+    fstp  st(1)
+    fst   qword ptr [ebp+DLON]
+    ; pieces = |dLon| * sqrt(R |sin lat cos lat| / (8 * 0.005)), at most kMaxPieces, rounded up
+    fabs
+    fmul  qword ptr [ebx + (kRadiansPerDegree - caveStart)]
+    fld   qword ptr [ebp+PREV+LAT]
+    fmul  qword ptr [ebx + (kRadiansPerDegree - caveStart)]
+    fsincos
+    fmulp st(1), st
+    fabs
+    fmul  qword ptr [ebx + (kPiecesScale - caveStart)]
+    fsqrt
+    fmulp st(1), st
+    fld   qword ptr [ebx + (kMaxPieces - caveStart)]
+    fcomi st, st(1)
+    fcmovnb st, st(1)
+    fstp  st(1)
+    fadd  qword ptr [ebx + (kHalf - caveStart)]
+    fistp dword ptr [ebp+PIECES]
+    cmp   dword ptr [ebp+PIECES], 2
+    jl    curvePlain
+    mov   edi, 1
+curvePiece:
+    mov   [ebp+PIECE], edi
+    fild  dword ptr [ebp+PIECE]
+    fidiv dword ptr [ebp+PIECES]
+    fmul  qword ptr [ebp+DLON]
+    fadd  qword ptr [ebp+PREV+LON]
+    fstp  qword ptr [ebp+WORK+LON]
+    fld   qword ptr [ebp+PREV+LAT]
+    fstp  qword ptr [ebp+WORK+LAT]
+    mov   byte ptr [ebp+WORK+VALID], 1
+    lea   eax, [ebp+PLANE]
+    push  eax
+    lea   ecx, [ebp+WORK]
+    call  toPlane
+    push  -1
+    push  dword ptr [ebp+PLANE+12]
+    push  dword ptr [ebp+PLANE+8]
+    push  dword ptr [ebp+PLANE+4]
+    push  dword ptr [ebp+PLANE]
+    mov   ecx, esi
+    call  dword ptr [ebx + (ADD_COORD_IAT - CAVE_VA)]
+    inc   edi
+    cmp   edi, [ebp+PIECES]
+    jl    curvePiece
+curvePlain:
+    push  dword ptr [ebp+ARG_INDEX]
+    push  dword ptr [ebp+ARG_POINT+12]
+    push  dword ptr [ebp+ARG_POINT+8]
+    push  dword ptr [ebp+ARG_POINT+4]
+    push  dword ptr [ebp+ARG_POINT]
+    mov   ecx, esi
+    call  dword ptr [ebx + (ADD_COORD_IAT - CAVE_VA)]
+    lea   esp, [ebp-12]
+    pop   edi
+    pop   esi
+    pop   ebx
+    pop   ebp
+    ret   20
+
+    align 8
+kSameLatitude       dq 3EB0C6F7A0B5ED8Dh  ; 1e-6 degrees
+kPiecesScale        dq 40F4FB7AB5541091h  ; R / (8 * 0.005 NM)
+kMaxPieces          dq 40A0000000000000h  ; 2048
 
 end

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <format>
 #include <string>
 #include <utility>
@@ -281,6 +282,108 @@ bool close(double actual, double expected, double tolerance = 1e-9) {
 
 bool sameLongitude(double actual, double expected) { return std::abs(std::remainder(actual - expected, 360.0)) <= 1e-9; }
 
+// CacheXDll's CChxLine as CChxLine::AddCoord uses it: its points and their number. The stand-in
+// AddCoord below keeps them in `store`.
+struct FakeLine {
+    std::byte unused[0xD0];
+    ChxCoord* points;
+    int count;
+    std::vector<ChxCoord>* store;
+};
+static_assert(offsetof(FakeLine, points) == 0xD0 && offsetof(FakeLine, count) == 0xD4);
+
+// __thiscall(CChxCoord, int), ret 20: as __fastcall, the line in ECX and EDX unused.
+void __fastcall fakeAddCoord(FakeLine* line, int, ChxCoord point, int index) {
+    auto& store = *line->store;
+    store.insert(index < 0 ? store.end() : store.begin() + index, point);
+    line->points = store.data();
+    line->count = static_cast<int>(store.size());
+}
+using AddCoord = void(__fastcall*)(FakeLine*, int, ChxCoord, int);
+
+// The Stereographic patch's curveAddCoord, reached through one of EuroScope's own AddCoord calls
+// (0x422948, in CAirspaceSectors::RebuildChxElements), with the import pointing at fakeAddCoord.
+void exeCurvesParallels(std::uint32_t base, ToPlane toPlane, FromPlane fromPlane) {
+    auto* const importSlot = reinterpret_cast<AddCoord*>(base + 0x15F164);
+    DWORD protection = 0;
+    expect(VirtualProtect(importSlot, sizeof(AddCoord), PAGE_READWRITE, &protection), "can stand in for AddCoord");
+    *importSlot = fakeAddCoord;
+    const std::uint32_t call = base + 0x22948;
+    expect(*reinterpret_cast<const std::uint8_t*>(call) == 0xE8, "EuroScope's AddCoord call is hooked");
+    const auto curve = reinterpret_cast<AddCoord>(call + 5 + *reinterpret_cast<const std::int32_t*>(call + 1));
+
+    *reinterpret_cast<double*>(base + 0x1BF8B0) = 15;
+    *reinterpret_cast<double*>(base + 0x1BF8B8) = 65;
+    const auto plane = [&](double latitude, double longitude) {
+        const EuroScopeCoord coord{longitude, latitude, true};
+        ChxCoord out{};
+        toPlane(&coord, &out);
+        return out;
+    };
+    const auto position = [&](const ChxCoord& point) {
+        EuroScopeCoord back{};
+        fromPlane(&back, &point);
+        return back;
+    };
+
+    std::vector<ChxCoord> store;
+    FakeLine line{.points = nullptr, .count = 0, .store = &store};
+    const auto add = [&](ChxCoord point, int index = -1) { curve(&line, 0, point, index); };
+    const auto newLine = [&] {
+        store.clear();
+        line.points = nullptr;
+        line.count = 0;
+    };
+
+    // The border north of Svalbard: one line along 82 N, from 000 to 030 E.
+    add(plane(82, 0));
+    expect(store.size() == 1, "a line's first point goes in alone");
+    const ChxCoord end = plane(82, 30);
+    add(end);
+    expect(store.size() > 30 && store.size() < 200, std::format("82 N over 30 degrees: {} points", store.size()));
+    expect(store.back().x == end.x && store.back().y == end.y, "the point EuroScope added comes last, unchanged");
+    double longitude = -1;
+    double worst = 0;
+    for (std::size_t i = 0; i < store.size(); ++i) {
+        const EuroScopeCoord at = position(store[i]);
+        expect(close(at.latitude, 82), std::format("point {} is on 82 N: {}", i, at.latitude));
+        expect(at.longitude > longitude, std::format("point {} is further east: {}", i, at.longitude));
+        longitude = at.longitude;
+        if (i > 0) {
+            const ChxCoord middle{(store[i - 1].x + store[i].x) / 2, (store[i - 1].y + store[i].y) / 2};
+            worst = std::max(worst, std::abs(position(middle).latitude - 82) * 60);
+        }
+    }
+    expect(worst <= 0.0051, std::format("no piece strays more than 0.005 NM from 82 N: {} NM", worst));
+
+    // The short way round: 170 E to 170 W is 20 degrees across the antimeridian.
+    newLine();
+    add(plane(82, 170));
+    add(plane(82, -170));
+    const EuroScopeCoord across = position(store[store.size() / 2]);
+    expect(store.size() > 10 && std::abs(std::remainder(across.longitude - 180, 360)) < 2,
+           std::format("across the antimeridian: {} points, the middle at {}", store.size(), across.longitude));
+
+    // Lines not along a parallel, too short to sag, and inserts go in as EuroScope sent them.
+    newLine();
+    add(plane(60, 10));
+    add(plane(61, 12));
+    expect(store.size() == 2, "a line between two latitudes gets no points in between");
+    add(plane(61, 12.01));
+    expect(store.size() == 3, "a short piece along a parallel gets none");
+    add(plane(61, 40), 0);
+    expect(store.size() == 4, "an insert gets none");
+
+    // Many lines in a row: an x87 register left behind would have overflowed into NaNs.
+    for (int i = 0; i < 200; ++i) {
+        newLine();
+        add(plane(75, 0));
+        add(plane(75, 10));
+    }
+    expect(std::isfinite(position(store.back()).latitude), "the x87 stack stays clean");
+    VirtualProtect(importSlot, sizeof(AddCoord), protection, &protection);
+}
+
 // Runs the projection functions of a EuroScope.exe copy the patcher wrote (patcher/tests run this),
 // through the entry points EuroScope's own callers use, against the plug-in's projection.
 void exeProjectionMatches(const std::wstring& path, ExeProjection::Kind expected) {
@@ -345,6 +448,7 @@ void exeProjectionMatches(const std::wstring& path, ExeProjection::Kind expected
     }
     // Thousands of calls: an x87 register left behind would have overflowed the stack into NaNs.
     expect(compared > 1000, std::format("{} points compared", compared));
+    if (expected == ExeProjection::Kind::Stereographic) exeCurvesParallels(base, toPlane, fromPlane);
     FreeLibrary(module);
 }
 
