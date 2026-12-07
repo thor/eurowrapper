@@ -12,7 +12,7 @@ EuroScope 3.2.3.2 is closed source, and its plug-in SDK (`EuroScopePlugIn.h`) co
 ### Radar area and display area
 
 - `GetRadarArea()` excludes the toolbar and chat lines. Only the chat tab labels (one row per message handler) overlap its bottom, hence `ChatTabsHeight`.
-- `SetDisplayArea` makes the view cover the given area, growing it to the view's aspect. An area computed with the radar area's exact aspect therefore maps one-to-one. How it does that is under [The map projection](#how-the-display-area-is-set).
+- `SetDisplayArea` makes the view cover the given area, growing it to the view's aspect, so an area with the radar area's exact aspect maps one-to-one ([how](#how-the-display-area-is-set)).
 - Without the plug-in, the startup ASR's area is widened to the dialog's initial shape and kept. So the layout reopens the ASR through fast key 1 (`F1`, then `WM_CHAR '1'`) after sizing the window. Notes on the fast-key path and `.dcenter` live in the comments of `toolbar/src/EWLayout.Core/LayoutRunner.cs` and `Native.cs`, and the resize patch's in `patcher/src/EWPatcher.Core/BorderlessPatch.cs`.
 - A window's border can still change after the first move during startup. `PlaceClient` re-measures, and the layout re-checks every window at the end.
 
@@ -86,7 +86,7 @@ EWPatcher's **Loading notification** patch (`LoadingNotification`, `LoadingNotif
 
 ### Processes
 
-- EW windows are recognised by command line: `EuroScope.exe "<profile folder>\EW <ICAO>.prf"`, and `EW main.prf` for the main window (a copy of the main profile opening `MainAsr`, `Norway RADAR.asr`). Main windows started by PowerShell versions from before `EW main.prf` are no longer recognised; close them by hand.
+- EW windows are recognised by command line: `EuroScope.exe "<profile folder>\EW <ICAO>.prf"`, and `EW main.prf` for the main window (a copy of the main profile opening `MainAsr`, `Norway RADAR.asr`).
 - A profile copied elsewhere still connects: a test window started from a sandbox copy of the main profile came up connected through the user's running session, with live traffic.
 
 ## Reading EuroScope's code

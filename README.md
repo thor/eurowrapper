@@ -15,15 +15,7 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
 - **A radar main window.** The main window opens your radar ASR and uses the full screen height.
 - **Clean airport windows.** Airport windows show only the METAR list. Your own list settings stay untouched.
 - **Windows that stay framed.** Move or resize an airport window and it keeps its airport centred at the same scale.
-- **A toolbar to steer it all.** Add and remove airports, apply the layout, and close everything from one place.
 - **Your own EuroScope stays yours.** EuroWrapper only moves and closes the windows it started. It never needs administrator rights to run.
-
-## Use cases
-
-- **Covering several fields at once.** Watch your three busiest airports side by side while you work the radar in the middle.
-- **Changing the set mid-session.** Traffic moves elsewhere? Add one airport, remove another, and press Apply. EuroWrapper closes, opens and rearranges only what changed.
-- **Starting a session in one step.** Press Apply once and every window opens in its place, framed and ready.
-- **Ending a session in one step.** Click × on the toolbar to close every EuroWrapper window and the toolbar itself.
 
 ## Requirements
 
@@ -65,7 +57,7 @@ Each part also has its own needs:
 
    The patcher only changes the original 3.2.3.2 file, or one it patched itself. The first time it patches, it keeps the original as `EuroScope.exe.orig`.
 
-4. **Choose your profile.** The first time you open `EWToolbar.exe`, it asks for the EuroScope profile its windows start from, and saves your choice in `EW settings.json` in your EuroScope profile folder. EuroWrapper takes the rest from that profile: its sector file, and for the main window the ASR on its first fast key (or the one it opened last). Airport windows start from the same ASR, unless an airport has its own `<ICAO> GROUND.asr` beside it. To start them from a ground ASR instead, set `Asr` (see [Configuration](#configuration)):
+4. **Choose your profile.** The first time you open `EWToolbar.exe`, it asks for the EuroScope profile its windows start from, and saves your choice in `EW settings.json` in your EuroScope profile folder. EuroWrapper takes the rest, such as the sector file and ASRs, from that profile (see [Configuration](#configuration)). To start airport windows from a ground ASR, set `Asr`:
 
    ```json
    {
@@ -113,7 +105,7 @@ EuroWrapper remembers your airports and toolbar settings between sessions.
 
 EuroScope draws the map flat: it stretches everything east–west the further you are north or south of the map's centre point, so headings, angles and range rings drift. With the centre at Oslo Gardermoen, a heading at Tromsø can be drawn 10° off, and the airspace there is 43% too wide.
 
-In the patcher, tick **Globe-correct map (stereographic)** and press Apply, with EuroScope closed. Every EuroScope window, EuroWrapper's or not, then draws a stereographic map from the moment it opens: headings and angles are true everywhere, circles stay circles, and distances are within 1% across all of Norway with the centre at Gardermoen. North tilts slightly away from the centre point, as on a real radar display. Untick it and Apply to get EuroScope's own map back. The EuroWrapper plug-in frames airport windows in whichever map the patcher installed; `.ew status` shows which. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
+With the **Globe-correct map (stereographic)** patch (see [Setup](#setup)), every EuroScope window draws a stereographic map instead: headings and angles are true everywhere, circles stay circles, and distances are within 1% across all of Norway with the centre at Gardermoen. North tilts slightly away from the centre point, as on a real radar display. The EuroWrapper plug-in frames airport windows in whichever map the patcher installed; `.ew status` shows which. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
 
 ### Hiding the status line
 
@@ -123,7 +115,7 @@ Below the radar, EuroScope keeps a status line: the command row, the chat lines 
 - **Chat only**: no command row; the chat lines and tabs stay.
 - **Hidden**: no command row, chat lines or tabs.
 
-Then press Apply. The airports get the space, and commands still work: what you type in an airport window still goes to its (now invisible) command line, and the toolbar's commands too. Text without a leading "." goes to the selected chat as usual, unseen. The main window keeps its status line, where your messages arrive. This needs the plug-in and `EuroScope.exe` patched with **Borderless window** and **Hideable status line**; without that patch the status line stays and the toolbar says so.
+Then press Apply. The airports get the space, and commands still work: what you type in an airport window still goes to its (now invisible) command line, and the toolbar's commands too. Text without a leading "." goes to the selected chat as usual, unseen. The main window keeps its status line, where your messages arrive. This needs the plug-in and the **Hideable status line** patch (see [Setup](#setup)); without the patch the status line stays and the toolbar says so.
 
 ### From the command line
 
@@ -136,11 +128,11 @@ EWLayout.exe --stop           # close the airport windows, once you've closed th
 EWLayout.exe --plan ENGM ENBR # print the layout without opening anything
 ```
 
-Options: `--mode Fill|Compact`, `--no-main`, `--center`, `--no-plugin`, `--status-line Shown|ChatOnly|Hidden`, and `--settings <file>` (see below). `EWLayout.exe --help` lists them.
+`EWLayout.exe --help` lists its options.
 
 ## Configuration
 
-EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDATA%\EuroScope`). The toolbar creates it with your `Profile` on the first run; add only what you want to change, and everything else keeps its default. Paths may use variables such as `%APPDATA%`. Both the toolbar and `EWLayout.exe` accept `--settings <file>` to read another file instead.
+EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDATA%\EuroScope`). Add only what you want to change; everything else keeps its default. Paths may use variables such as `%APPDATA%`. Both the toolbar and `EWLayout.exe` accept `--settings <file>` to read another file instead.
 
 ```json
 {
@@ -188,16 +180,14 @@ The window measurements (`ToolbarHeight`, `MessageAreaHeight`, `CommandBarHeight
 
 EuroWrapper measures each airport from your sector file, then works out the largest common scale at which every airport fits beside the main window. It writes a profile and an ASR for each window and starts EuroScope with them. All generated files start with `EW`, and EuroWrapper rewrites them on every Apply. Your own profiles, ASRs and settings files are never changed.
 
-The EuroWrapper plug-in runs inside every EuroWrapper window. In airport windows it frames the airport as soon as the window opens and keeps it framed when the window changes size. It answers the toolbar directly, so Apply doesn't have to wait or type commands.
-
-EuroWrapper recognises its own windows by the profile they were started with. Any EuroScope you start yourself is left alone.
+EuroWrapper recognises its own windows by the profile they were started with.
 
 ## Troubleshooting
 
 - **An airport window loses its framing when you resize it.** The window runs without the plug-in. Put `EWPlugin.dll` next to `EWToolbar.exe`, close that window, and press Apply.
 - **Apply reports an error.** Hover over the status text in the toolbar to see the full log.
-- **The EuroScope toolbar doesn't stretch with the window.** Apply the resize patch (see [Setup](#setup)).
-- **EuroScope logs that it can't write `ipaddr.txt`.** That's expected: EuroWrapper runs EuroScope without administrator rights, and EuroScope can't write into its program folder. It doesn't affect anything.
+- **The EuroScope toolbar doesn't stretch with the window.** Apply the **Borderless window** patch (see [Setup](#setup)).
+- **EuroScope logs that it can't write `ipaddr.txt`.** That's harmless: EuroWrapper runs EuroScope without administrator rights, so it can't write into its program folder.
 
 ## Contributing
 

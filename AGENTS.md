@@ -1,6 +1,6 @@
 # EuroWrapper (EW)
 
-Lays out one EuroScope 3.2.3.2 window per airport around a main window on the user's 3440×1440 ultrawide, at one common scale (px per metre). Pieces: `toolbar/` (C# .NET 10: `EWLayout.Core` engine, `EWToolbar.exe` WPF toolbar, `EWLayout.exe` command line), `plugin/` (C++ EuroScope plug-in, built by `plugin\build.ps1`, PowerShell 7), `patcher/` (C# WPF app, `EWPatcher.exe`, that patches `EuroScope.exe` so its window resizes and, optionally, its map is stereographic; the user applies it; machine-code sources in `patcher/caves`, assembled by `mise run caves`), `logo/` (SVG sources of `EW-logo`, `EW-patcher` and `EW-toolbar`, the small-size variant; `mise run logo` renders the committed `.png`/`.ico` with resvg). Tasks: `mise tasks` (they run in `cmd`; scripts are PowerShell 7, `pwsh`). Each tool lives in its own top-level folder with its own build; new tools get one too.
+Lays out one EuroScope 3.2.3.2 window per airport around a main window on the user's 3440×1440 ultrawide, at one common scale (px per metre). Pieces: `toolbar/` (C# .NET 10: `EWLayout.Core` engine, `EWToolbar.exe` WPF toolbar, `EWLayout.exe` command line), `plugin/` (C++ EuroScope plug-in, built by `plugin\build.ps1`, PowerShell 7), `patcher/` (C# WPF app, `EWPatcher.exe`, that patches `EuroScope.exe` so its window resizes and, optionally, its map is stereographic; the user applies it; machine-code sources in `patcher/caves`, assembled by `mise run caves`), `logo/` (SVG sources of `EW-logo`, `EW-patcher` and `EW-toolbar`, the small-size variant; `mise run logo` renders the committed `.png`/`.ico`). Tasks: `mise tasks` (they run in `cmd`; scripts are PowerShell 7, `pwsh`). New tools get their own top-level folder and build.
 
 ## The user's EuroScope session is live
 
@@ -21,7 +21,7 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 - The toolbar writes `EW state.json` (expanded state, position, options): give a test toolbar `--settings` with a sandbox profile, or back the file up and restore it.
 - The plug-in answers on a channel (`PluginChannel` in `toolbar/src/EWLayout.Core/Native.cs`): `.ew ready` returns 1 once its ASR is loaded (codes in `plugin/src/Protocol.h`).
 - UI Automation sees the toolbar's WPF controls: set the ICAO box through `ValuePattern`, press buttons through `InvokePattern` (find them by `HelpText`, their tooltip). Posted mouse messages don't reach WPF, so clicking or dragging the "EW" button needs real input.
-- A sandbox copy of the user's profile still connects through their running session, and can open on top of their windows. Send the test window only `.ew` commands; before posting mouse messages, check that the window under the point belongs to the test's PID (`WindowFromPoint`, `GetWindowThreadProcessId`). A test started from your own script needs the sandbox as working folder too, or EuroScope writes `ipaddr.txt`, `version.txt` and more into the current folder.
+- Send the test window only `.ew` commands; before posting mouse messages, check that the window under the point belongs to the test's PID (`WindowFromPoint`, `GetWindowThreadProcessId`). A test started from your own script needs the sandbox as working folder too, or EuroScope writes `ipaddr.txt`, `version.txt` and more into the current folder.
 
 ## Traps
 
@@ -32,7 +32,8 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 
 ## How EuroScope works
 
-Read `docs/EuroScope.md` before changing how EW windows are started, framed, centred or projected, or which settings files they get. It holds what testing and EuroScope's machine code showed: the radar and display area, typed commands (`.dcenter` and its coordinate form), lists, panels and the chat area, how EW windows are recognised, how to read `EuroScope.exe` (its PDB is from another build; ASLR), and the map projection with the patcher's stereographic replacement (the Stereographic patch, `patcher/caves`). Add new findings there.
+Read `docs/EuroScope.md` before changing how EW windows are started, framed, centred or projected, or which settings files they get, or the patches. It holds what testing and EuroScope's machine code showed. Add new findings there.
+
 ## Code style
 
 - C++: latest standard MSVC offers (`/std:c++latest`) under `/W4 /WX /permissive-`; strong unit types (`Units.h`), `std::variant` and `std::expected` (monadic `and_then`/`transform`) over flags and error codes; the SDK requires a screen to `delete this` in `OnAsrContentToBeClosed`, the only manual ownership; SDK-free core (`Geo`, `Command`) with unit tests in `plugin/tests`, thin SDK adapters. Comments say why, never what.
@@ -44,7 +45,7 @@ Read `docs/EuroScope.md` before changing how EW windows are started, framed, cen
 
 Local repository, no remote. The user decides when work merges to `main`.
 
-Commits follow Conventional Commits with the tool as scope (`feat(patcher): …`, `fix(toolbar): …`, `docs: …`): release-please reads them to choose each tool's next version and write its changelog.
+Commits follow Conventional Commits with the tool as scope (`feat(patcher): …`, `fix(toolbar): …`, `docs: …`): release-please reads them.
 
 ## Releases (release-please)
 
