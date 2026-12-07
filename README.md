@@ -182,4 +182,4 @@ EuroWrapper recognises its own windows by the profile they were started with. An
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers building from source, the `mise` tasks, testing next to a running session, and how releases are made. The patcher shows its version in its title bar and under the ⓘ button.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers building from source, the `mise` tasks, testing next to a running session, and how releases are made.
