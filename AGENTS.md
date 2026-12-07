@@ -43,7 +43,7 @@ Read `docs/EuroScope.md` before changing how EW windows are started, framed, cen
 
 ## Git
 
-Local repository, no remote. The user decides when work merges to `main`.
+The user decides when work merges to `main`.
 
 Commits follow Conventional Commits with the tool as scope (`feat(patcher): …`, `fix(toolbar): …`, `docs: …`): release-please reads them.
 
