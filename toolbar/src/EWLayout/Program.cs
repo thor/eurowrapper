@@ -9,7 +9,7 @@ const string Usage = """
 
     Options:
       --mode Fill|Compact   Fill (default): the main window takes all spare width and the airport
-                            windows tile the sides. Compact: fixed main width, windows as large as
+                            windows tile the sides, each zoomed to fit its airport. Compact: fixed main width, windows as large as
                             their airport.
       --no-main             Leave out the main window (a running one stays: close it yourself).
       --center              Also centre each airport on its reference point (.center).
@@ -59,7 +59,7 @@ static void PrintPlan(LayoutPlan plan, LayoutMode mode)
     Console.WriteLine($"{mode} layout, {plan.Scale:N3} px/m ({(plan.Scale > 0 ? 1 / plan.Scale : 0):N1} m per px)");
     Console.WriteLine($"  main  {plan.Main.W,4} x {plan.Main.H,4} px at ({plan.Main.X},{plan.Main.Y})");
     foreach (var a in plan.Airports)
-        Console.WriteLine($"  {a.Icao}  {a.Place.W,4} x {a.Place.H,4} px at ({a.Place.X},{a.Place.Y})  frame {a.Frame.WidthM:N0} x {a.Frame.HeightM:N0} m from {a.Source}");
+        Console.WriteLine($"  {a.Icao}  {a.Place.W,4} x {a.Place.H,4} px at ({a.Place.X},{a.Place.Y})  {a.Scale:N3} px/m  frame {a.Frame.WidthM:N0} x {a.Frame.HeightM:N0} m from {a.Source}");
 }
 
 static (Command, IReadOnlyList<string>, LayoutSettings) Parse(string[] args)

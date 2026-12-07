@@ -64,8 +64,8 @@ public sealed class LayoutRunner(Func<Rect> workArea)
         foreach (var a in plan.Airports)
         {
             var (p, f) = (a.Place, a.Frame);
-            progress.Report($"  {a.Icao}: {p.W,4} x {p.H,4} px at ({p.X},{p.Y})  frame {f.WidthM:N0} x {f.HeightM:N0} m from {a.Source}");
-            var view = $".ew view {ProfileFiles.FormatView(s, f, plan.Scale)}";
+            progress.Report($"  {a.Icao}: {p.W,4} x {p.H,4} px at ({p.X},{p.Y})  {a.Scale:N3} px/m  frame {f.WidthM:N0} x {f.HeightM:N0} m from {a.Source}");
+            var view = $".ew view {ProfileFiles.FormatView(s, f, a.Scale)}";
             jobs.Add(s.UsePlugin
                 // .dcenter also moves the view, so .ew view comes after it.
                 ? new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: false, [$".dcenter {a.Icao}", view], [statusLine, $".ew dcenter {a.Icao}", view])

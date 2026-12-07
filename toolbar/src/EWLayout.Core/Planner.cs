@@ -16,7 +16,8 @@ public sealed record ScreenLayout(Rect WorkArea, Rect Main, Rect Strip, Rect Lef
     }
 }
 
-public sealed record PlannedAirport(Frame Frame, string Source, Rect Place)
+/// <param name="Scale">The window's zoom (px per metre): the common scale, or in Fill the zoom that fits the stretched window.</param>
+public sealed record PlannedAirport(Frame Frame, string Source, Rect Place, double Scale)
 {
     public string Icao => Frame.Icao;
 }
@@ -47,7 +48,13 @@ public static class Planner
             packing = Packer.Compact(frames, s.Pack, screen.Left, screen.Right);
         }
 
-        var planned = measured.Zip(frames, (a, f) => new PlannedAirport(f, a.Source, packing.Windows[f.Icao])).ToList();
+        var planned = measured.Zip(frames, (a, f) =>
+        {
+            var place = packing.Windows[f.Icao];
+            // Fill stretches windows past the common scale's size; zooming in shows more of the airport.
+            var scale = s.Mode == LayoutMode.Fill ? Framing.FitScale(f, place.W, place.H, s.Pack.CommandBarHeight) : packing.Scale;
+            return new PlannedAirport(f, a.Source, place, scale);
+        }).ToList();
         return new LayoutPlan(sector, packing.Scale, screen, main, main with { Y = screen.Strip.Y, H = screen.Strip.H }, planned);
     }
 

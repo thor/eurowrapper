@@ -51,6 +51,10 @@ public static class Framing
         (Math.Max(minW, (int)Math.Ceiling(f.WidthM * s)),
          Math.Max(minH, (int)Math.Ceiling(f.HeightM * s) + f.TopPx + f.BottomPx + bar));
 
+    /// <summary>The largest scale at which the frame fits a client of <paramref name="w"/> x <paramref name="h"/> px.</summary>
+    public static double FitScale(Frame f, int w, int h, int bar) =>
+        Math.Min(w / f.WidthM, (h - f.TopPx - f.BottomPx - bar) / f.HeightM);
+
     /// <summary>
     /// The area covering a radar view of <paramref name="radarW"/> x <paramref name="radarH"/> px at
     /// scale <paramref name="s"/>, with the frame centred between the reserved rows. Extra height

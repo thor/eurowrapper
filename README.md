@@ -12,8 +12,8 @@ EuroWrapper helps a VATSIM controller who works several airports at once in Euro
 ## What you get
 
 - **One window per airport**, framed tightly around its runways, taxiways and aprons.
-- **One common scale.** EuroWrapper picks the largest scale at which all your airports fit.
-- **No wasted screen.** In *Fill* mode (the default), airport windows tile the sides and the radar window takes the remaining width. In *Compact* mode, the radar window keeps a fixed width.
+- **One common scale.** EuroWrapper sizes the windows at the largest scale at which all your airports fit.
+- **No wasted screen.** In *Fill* mode (the default), airport windows tile the sides, each zoomed in until its airport fills it, and the radar window takes the remaining width. In *Compact* mode, the radar window keeps a fixed width and every window keeps the common scale.
 - **Windows that stay framed.** Move or resize an airport window and it keeps its airport centred at the same scale.
 - **Less clutter.** Airport windows show only the METAR list, and can hide EuroScope's status line.
 - **A globe-correct map**, if you want one: headings and distances stay true far from the map's centre.

@@ -109,6 +109,22 @@ public sealed class PlannerTests : IDisposable
         Assert.Equal(compact.Scale, fill.Scale, 9);
         Assert.True(fill.Main.W >= compact.Main.W);
         Assert.Equal((fill.Main.X, fill.Main.W), (fill.Strip.X, fill.Strip.W));
+        Assert.All(compact.Airports, a => Assert.Equal(compact.Scale, a.Scale));
+    }
+
+    [Fact]
+    public void FillZoomsEachAirportToFitItsWindow()
+    {
+        var plan = Planner.Plan(_box.Settings, ["TEST", "TWO", "THREE"], Sandbox.WorkArea);
+        var bar = _box.Settings.Pack.CommandBarHeight;
+        Assert.All(plan.Airports, a =>
+        {
+            Assert.True(a.Scale >= plan.Scale - 1e-12, $"{a.Icao} zoomed out: {a.Scale} < {plan.Scale}");
+            var (f, p) = (a.Frame, a.Place);
+            Assert.True(f.WidthM * a.Scale <= p.W + 1e-6 && f.HeightM * a.Scale + f.TopPx + f.BottomPx + bar <= p.H + 1e-6, $"{a.Icao} overflows {p}");
+            // Fits snugly: one side is filled.
+            Assert.True(f.WidthM * a.Scale >= p.W - 1e-6 || f.HeightM * a.Scale + f.TopPx + f.BottomPx + bar >= p.H - 1e-6);
+        });
     }
 
     [Fact]

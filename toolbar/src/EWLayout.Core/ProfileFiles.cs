@@ -35,7 +35,7 @@ public static partial class ProfileFiles
                 settingsByCopy[copy] = settingsLines = WriteSettingsCopies(s, profileLines, copy, s.AirportLists, overrides, progress);
             var replaced = settingsLines.Select(l => l.Split('\t')[1]).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var area = Framing.Area(a.Frame, plan.Scale, a.Place.W, a.Place.H - s.AirportCommandBarHeight);
+            var area = Framing.Area(a.Frame, a.Scale, a.Place.W, a.Place.H - s.AirportCommandBarHeight);
             var windowArea = "WINDOWAREA:" + string.Join(':', new[] { area.MinLat, area.MinLon, area.MaxLat, area.MaxLon }
                 .Select(v => v.ToString("F6", CultureInfo.InvariantCulture)));
             var asrFile = Path.Combine(asrDir, $"{Prefix} {a.Icao} GROUND.asr");
@@ -47,7 +47,7 @@ public static partial class ProfileFiles
                 if (s.EffectiveAirportStatusLine != StatusLine.Shown)
                     lines.Add($"PLUGIN:EuroWrapper:StatusLine:{StatusLineWord(s.EffectiveAirportStatusLine)}");
                 lines.Add($"PLUGIN:EuroWrapper:Dcenter:{a.Icao}");
-                lines.Add($"PLUGIN:EuroWrapper:View:{FormatView(s, a.Frame, plan.Scale)}");
+                lines.Add($"PLUGIN:EuroWrapper:View:{FormatView(s, a.Frame, a.Scale)}");
             }
             Latin1.WriteAllLines(asrFile, lines);
 
