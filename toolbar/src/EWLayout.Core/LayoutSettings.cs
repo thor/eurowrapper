@@ -11,6 +11,16 @@ public enum LayoutMode
     Compact,
 }
 
+/// <summary>EuroScope's status line below the radar: the command row, the chat lines and the handler tabs.</summary>
+public enum StatusLine
+{
+    Shown,
+    /// <summary>No command row; the chat lines and tabs stay. Typed and sent commands still work.</summary>
+    ChatOnly,
+    /// <summary>No command row, chat lines or tabs. Typed and sent commands still work.</summary>
+    Hidden,
+}
+
 /// <summary>
 /// Everything a layout depends on. The defaults are the user's Norwegian (ENOR) setup; "EW
 /// settings.json" in the EuroScope profile folder overrides any of them.
@@ -76,6 +86,12 @@ public sealed record LayoutSettings
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>>> AirportSettings { get; init; } = DefaultAirportSettings;
     public bool NoPlugin { get; init; }
+    /// <summary>
+    /// EuroScope's status line in airport windows; the main window keeps its own, where messages
+    /// arrive. Hiding it gives the radar its height. Needs the plug-in and EuroScope.exe patched with
+    /// EWPatcher's "Hideable status line"; without the patch it stays.
+    /// </summary>
+    public StatusLine AirportStatusLine { get; init; } = StatusLine.Shown;
 
     // Every chat handler's display level (General settings, "Chat handlers display levels").
     private static readonly string[] MessageLevels =
@@ -107,7 +123,11 @@ public sealed record LayoutSettings
     [JsonIgnore] public string DataFolder => System.IO.Path.GetDirectoryName(Profile)!;
     [JsonIgnore] public string EffectiveMainProfile => MainProfile ?? Profile;
     [JsonIgnore] public bool UsePlugin => !NoPlugin && File.Exists(PluginPath);
-    [JsonIgnore] public PackOptions Pack => new(CommandBarHeight, MinWidth, MinHeight, Gap);
+    /// <summary>The status line airport windows get: only the plug-in can hide it.</summary>
+    [JsonIgnore] public StatusLine EffectiveAirportStatusLine => UsePlugin ? AirportStatusLine : StatusLine.Shown;
+    [JsonIgnore] public int AirportCommandBarHeight => EffectiveAirportStatusLine == StatusLine.Shown ? CommandBarHeight : 0;
+    [JsonIgnore] public int AirportChatTabsHeight => EffectiveAirportStatusLine == StatusLine.Hidden ? 0 : ChatTabsHeight;
+    [JsonIgnore] public PackOptions Pack => new(AirportCommandBarHeight, MinWidth, MinHeight, Gap);
 
     private static readonly JsonSerializerOptions Json = new()
     {

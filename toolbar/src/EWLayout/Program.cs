@@ -13,6 +13,10 @@ const string Usage = """
       --no-main             Leave out the main window (closes it if running).
       --center              Also centre each airport on its reference point (.center).
       --no-plugin           Frame airport windows without the EuroWrapper plug-in.
+      --status-line Shown|ChatOnly|Hidden
+                            EuroScope's status line in airport windows: ChatOnly hides the
+                            command row, Hidden also the chat lines and tabs; commands still work.
+                            Needs the plug-in and EWPatcher's "Hideable status line" patch.
       --settings <file>     Settings file instead of "%APPDATA%\EuroScope\EW settings.json".
     """;
 
@@ -62,7 +66,7 @@ static (Command, IReadOnlyList<string>, LayoutSettings) Parse(string[] args)
 {
     var command = Command.Apply;
     var airports = new List<string>();
-    string? settingsFile = null, mode = null;
+    string? settingsFile = null, mode = null, statusLine = null;
     bool noMain = false, center = false, noPlugin = false;
     for (var i = 0; i < args.Length; i++)
     {
@@ -76,6 +80,7 @@ static (Command, IReadOnlyList<string>, LayoutSettings) Parse(string[] args)
             case "--no-main": noMain = true; break;
             case "--center": center = true; break;
             case "--no-plugin": noPlugin = true; break;
+            case "--status-line": statusLine = Value(); break;
             case "--settings": settingsFile = Value(); break;
             case var a when a.StartsWith('-'): throw new LayoutException($"Unknown option {args[i]}.\n\n{Usage}");
             default: airports.Add(args[i]); break;
@@ -90,6 +95,9 @@ static (Command, IReadOnlyList<string>, LayoutSettings) Parse(string[] args)
         NoMain = settings.NoMain || noMain,
         CenterCommand = settings.CenterCommand || center,
         NoPlugin = settings.NoPlugin || noPlugin,
+        AirportStatusLine = statusLine is null ? settings.AirportStatusLine
+            : Enum.TryParse<StatusLine>(statusLine, ignoreCase: true, out var sl) && Enum.IsDefined(sl) ? sl
+            : throw new LayoutException($"--status-line is Shown, ChatOnly or Hidden, not {statusLine}."),
     };
     return (command, Icao.Normalize(airports), settings);
 }

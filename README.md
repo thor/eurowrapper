@@ -38,11 +38,12 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
    mise run patcher
    ```
 
-   Or run `patcher\bin\EWPatcher.exe` once `mise run build:patcher` has built it. The patcher shows whether `EuroScope.exe` is patched. Close EuroScope, tick the patches you want and press Apply, then approve the Windows administrator prompt. The two patches are independent:
+   Or run `patcher\bin\EWPatcher.exe` once `mise run build:patcher` has built it. The patcher shows whether `EuroScope.exe` is patched. Close EuroScope, tick the patches you want and press Apply, then approve the Windows administrator prompt:
    - **Borderless window**: resizable, with no Windows title bar. You drag the window by EuroScope's own title bar.
+   - **Hideable status line**: with Borderless, EuroWrapper can hide the status line below its airport windows (see [Hiding the status line](#hiding-the-status-line)). EuroScope looks unchanged until EuroWrapper asks, so your other profiles keep theirs.
    - **Globe-correct map (stereographic)**: see [Globe-correct map](#globe-correct-map).
 
-   Untick both and Apply to put back the original.
+   Untick all and Apply to put back the original.
 
    The patcher only changes the original 3.2.3.2 file, or one it patched itself. The first time it patches, it keeps the original as `EuroScope.exe.orig`.
 
@@ -88,6 +89,7 @@ The right-click menu lets you:
 - switch between *Fill* and *Compact* layouts,
 - centre airports on their reference point instead of framing their layout,
 - draw every window with a globe-correct map (see the next section),
+- hide the status line below the airport windows (see [Hiding the status line](#hiding-the-status-line)),
 - close all EuroWrapper windows but keep the toolbar,
 - put the toolbar back in its default place,
 - exit the toolbar and leave the windows open.
@@ -100,6 +102,16 @@ EuroScope draws the map flat: it stretches everything east–west the further yo
 
 In the patcher, tick **Globe-correct map (stereographic)** and press Apply, with EuroScope closed. Every EuroScope window, EuroWrapper's or not, then draws a stereographic map from the moment it opens: headings and angles are true everywhere, circles stay circles, and distances are within 1% across Norway. North tilts slightly away from the centre point, as on a real radar display. Untick it and Apply to get EuroScope's own map back. The EuroWrapper plug-in frames airport windows in whichever map the patcher installed; `.ew status` shows which. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
 
+### Hiding the status line
+
+Below the radar, EuroScope keeps a status line: the command row, the chat lines and the chat tabs. In airport windows it mostly takes space. Under **Airport status line** in the right-click menu (or `--status-line`), pick:
+
+- **Shown**: EuroScope's own.
+- **Chat only**: no command row; the chat lines and tabs stay.
+- **Hidden**: no command row, chat lines or tabs.
+
+Then press Apply. The airports get the space, and commands still work: what you type in an airport window still goes to its (now invisible) command line, and the toolbar's commands too. Text without a leading "." goes to the selected chat as usual, unseen. The main window keeps its status line, where your messages arrive. This needs the plug-in and `EuroScope.exe` patched with **Borderless window** and **Hideable status line**; without that patch the status line stays and the toolbar says so.
+
 ### From the command line
 
 `EWLayout.exe`, next to the toolbar, does the same as Apply without the toolbar:
@@ -111,7 +123,7 @@ toolbar\bin\EWLayout.exe --stop           # close every EuroWrapper window
 toolbar\bin\EWLayout.exe --plan ENGM ENBR # print the layout without opening anything
 ```
 
-Options: `--mode Fill|Compact`, `--no-main`, `--center`, `--no-plugin`, and `--settings <file>` (see below). `EWLayout.exe --help` lists them. `mise run layout`, `mise run stop` and `mise run plan ENGM ENBR` run the same commands.
+Options: `--mode Fill|Compact`, `--no-main`, `--center`, `--no-plugin`, `--status-line Shown|ChatOnly|Hidden`, and `--settings <file>` (see below). `EWLayout.exe --help` lists them. `mise run layout`, `mise run stop` and `mise run plan ENGM ENBR` run the same commands.
 
 ## Configuration
 
@@ -138,6 +150,7 @@ EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDA
 | `AirportLists` | The lists airport windows show: EuroScope list names (such as `DEP` or `SIL`), screen panels (`METAR`, `CONTROLLERS`, `AIRCRAFT`) and plug-in list titles (such as `SECTOR LIST`). Default: `["METAR"]`. |
 | `AirportSettings` | EuroScope settings airport windows change, per airport (see below). Default: chat handler display levels 0, METAR panel in the top right corner. |
 | `NoPlugin` | `true` frames airport windows without the plug-in. |
+| `AirportStatusLine` | `Shown` (default), `ChatOnly` or `Hidden`: EuroScope's status line below airport windows (see [Hiding the status line](#hiding-the-status-line)). The toolbar starts from it, then remembers its own menu choice. |
 | `EuroScope`, `PluginPath` | Where `EuroScope.exe` and `EWPlugin.dll` are. |
 
 ### Airport window settings

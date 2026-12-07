@@ -124,6 +124,51 @@ public sealed class ProfileFilesTests : IDisposable
         Assert.DoesNotContain("PLUGIN:EuroWrapper:View:old", asr);
         Assert.Contains("PLUGIN:EuroWrapper:Dcenter:TEST", asr);
         Assert.Matches(@"^PLUGIN:EuroWrapper:View:[\d.]+ [\d.]+ [\d.]+ 0 40$", Assert.Single(asr, l => l.StartsWith("PLUGIN:EuroWrapper:View:", StringComparison.Ordinal)));
+        Assert.DoesNotContain(asr, l => l.StartsWith("PLUGIN:EuroWrapper:StatusLine:", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(StatusLine.ChatOnly, "chatonly", 40)]
+    [InlineData(StatusLine.Hidden, "hidden", 0)]
+    public void HiddenStatusLineAsrAsksThePluginForIt(StatusLine mode, string word, int tabs)
+    {
+        WriteTest(_box.Settings with { AirportStatusLine = mode });
+        var asr = _box.Read(@"ASR\EW\EW TEST GROUND.asr");
+        Assert.Contains($"PLUGIN:EuroWrapper:StatusLine:{word}", asr);
+        Assert.EndsWith($" 0 {tabs}", Assert.Single(asr, l => l.StartsWith("PLUGIN:EuroWrapper:View:", StringComparison.Ordinal)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StatusLineDecidesTheReservedHeights()
+    {
+        var heights = (StatusLine mode, bool noPlugin) =>
+        {
+            var s = _box.Settings with { AirportStatusLine = mode, NoPlugin = noPlugin };
+            return (s.AirportCommandBarHeight, s.AirportChatTabsHeight, s.Pack.CommandBarHeight);
+        };
+        Assert.Equal((21, 40, 21), heights(StatusLine.Shown, false));
+        Assert.Equal((0, 40, 0), heights(StatusLine.ChatOnly, false));
+        Assert.Equal((0, 0, 0), heights(StatusLine.Hidden, false));
+        // Only the plug-in can hide it.
+        Assert.Equal((21, 40, 21), heights(StatusLine.Hidden, true));
+    }
+
+    [Fact]
+    public void HidingTheCommandRowGivesTheRadarItsHeight()
+    {
+        var shown = Planner.Plan(_box.Settings, ["TEST"], Sandbox.WorkArea);
+        var hidden = Planner.Plan(_box.Settings with { AirportStatusLine = StatusLine.Hidden }, ["TEST"], Sandbox.WorkArea);
+        var (a, b) = (shown.Airports[0], hidden.Airports[0]);
+        // The same radar at the same scale, or a larger scale for the same window.
+        Assert.True(b.Place.H < a.Place.H || hidden.Scale > shown.Scale, $"{a.Place} at {shown.Scale} vs {b.Place} at {hidden.Scale}");
+    }
+
+    [Fact]
+    public void StatusLineCommandFollowsTheOption()
+    {
+        Assert.Equal(".ew statusline shown", LayoutRunner.StatusLineCommand(_box.Settings));
+        Assert.Equal(".ew statusline chatonly", LayoutRunner.StatusLineCommand(_box.Settings with { AirportStatusLine = StatusLine.ChatOnly }));
+        Assert.Equal(".ew statusline hidden", LayoutRunner.StatusLineCommand(_box.Settings with { AirportStatusLine = StatusLine.Hidden }));
     }
 
     [Fact]

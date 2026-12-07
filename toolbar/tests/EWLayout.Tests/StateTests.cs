@@ -24,13 +24,15 @@ public sealed class StateTests : IDisposable
         // As the PowerShell toolbar wrote it.
         File.WriteAllText(store.Path, """{ "StripX": 991, "MainPid": 13396, "MainStartUtcTicks": 639320810475168427, "ToolbarX": 1190, "ToolbarY": 0, "LayoutMode": "Compact" }""");
 
-        store.Update(s => s with { Expanded = true, ToolbarX = null, ToolbarY = null });
+        store.Update(s => s with { Expanded = true, ToolbarX = null, ToolbarY = null, AirportStatusLine = StatusLine.Hidden });
 
         var json = File.ReadAllText(store.Path);
         Assert.Contains("\"MainStartUtcTicks\": 639320810475168427", json, StringComparison.Ordinal);
         Assert.DoesNotContain("ToolbarX", json, StringComparison.Ordinal);
         var state = store.Load();
         Assert.Equal((991, true, LayoutMode.Compact), (state.StripX, state.Expanded, state.LayoutMode));
+        Assert.Equal(StatusLine.Hidden, state.AirportStatusLine);
+        Assert.Contains("\"AirportStatusLine\": \"Hidden\"", json, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -52,6 +54,7 @@ public sealed class StateTests : IDisposable
               // Comments are allowed.
               "Profile": "%EW_TEST_ROOT%\\Ground.prf",
               "Mode": "Compact",
+              "AirportStatusLine": "ChatOnly",
               "AirportLists": ["METAR", "DEP"],
               "AirportSettings": { "ENGM": { "GENERAL": { "m_FreqMessageLevel": null, "m_PlaySounds": "0" } } },
             }
@@ -63,6 +66,8 @@ public sealed class StateTests : IDisposable
         Assert.Equal((null, "0"), (general["m_FreqMessageLevel"], general["m_PlaySounds"]));
         Assert.True(new LayoutSettings().AirportSettings["*"]["GENERAL"].Count > 0);
         Assert.Equal(new LayoutSettings().MinWidth, s.MinWidth);
+        Assert.Equal(StatusLine.ChatOnly, s.AirportStatusLine);
+        Assert.Equal(StatusLine.Shown, new LayoutSettings().AirportStatusLine);
     }
 
     [Theory]

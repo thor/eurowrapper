@@ -96,6 +96,8 @@ public enum ChannelReply
     /// <summary>No radar screen with a loaded ASR yet, or no command line to type into.</summary>
     NotReady = 3,
     // 4 was "can't take the projection hook", before the projection moved into EWPatcher.
+    /// <summary>EuroScope.exe lacks the EWPatcher patch the command needs.</summary>
+    Unsupported = 5,
 }
 
 /// <summary>

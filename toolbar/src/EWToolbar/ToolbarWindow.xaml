@@ -99,6 +99,12 @@
                     <MenuItem Header="Main window" IsCheckable="True" IsChecked="{Binding StartMain}" />
                     <MenuItem Header="Centre on reference point (.center)" IsCheckable="True" IsChecked="{Binding CenterCommand}" />
                     <MenuItem Header="Fill screen (main window takes spare width)" IsCheckable="True" IsChecked="{Binding Fill}" />
+                    <MenuItem Header="Airport status line"
+                              ToolTip="EuroScope's command row, chat lines and tabs below each airport. Commands still work when hidden. Needs EWPatcher's &quot;Hideable status line&quot; patch.">
+                        <MenuItem Header="Shown" IsCheckable="True" IsChecked="{Binding StatusLineShown}" />
+                        <MenuItem Header="Chat only (no command row)" IsCheckable="True" IsChecked="{Binding StatusLineChatOnly}" />
+                        <MenuItem Header="Hidden" IsCheckable="True" IsChecked="{Binding StatusLineHidden}" />
+                    </MenuItem>
                     <Separator />
                     <MenuItem Header="Dock above main window" Click="Dock_Click" />
                     <MenuItem Header="Exit toolbar (windows stay open)" Click="Exit_Click" />

@@ -35,7 +35,7 @@ public static partial class ProfileFiles
                 settingsByCopy[copy] = settingsLines = WriteSettingsCopies(s, profileLines, copy, s.AirportLists, overrides, progress);
             var replaced = settingsLines.Select(l => l.Split('\t')[1]).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var area = Framing.Area(a.Frame, plan.Scale, a.Place.W, a.Place.H - s.CommandBarHeight);
+            var area = Framing.Area(a.Frame, plan.Scale, a.Place.W, a.Place.H - s.AirportCommandBarHeight);
             var windowArea = "WINDOWAREA:" + string.Join(':', new[] { area.MinLat, area.MinLon, area.MaxLat, area.MaxLon }
                 .Select(v => v.ToString("F6", CultureInfo.InvariantCulture)));
             var asrFile = Path.Combine(asrDir, $"{Prefix} {a.Icao} GROUND.asr");
@@ -44,6 +44,8 @@ public static partial class ProfileFiles
             if (s.UsePlugin)
             {
                 // Read by the plug-in when the ASR loads, so a new window comes up framed without commands.
+                if (s.EffectiveAirportStatusLine != StatusLine.Shown)
+                    lines.Add($"PLUGIN:EuroWrapper:StatusLine:{StatusLineWord(s.EffectiveAirportStatusLine)}");
                 lines.Add($"PLUGIN:EuroWrapper:Dcenter:{a.Icao}");
                 lines.Add($"PLUGIN:EuroWrapper:View:{FormatView(s, a.Frame, plan.Scale)}");
             }
@@ -126,7 +128,10 @@ public static partial class ProfileFiles
 
     /// <summary>"&lt;lat&gt; &lt;lon&gt; &lt;px per metre&gt; &lt;top&gt; &lt;bottom&gt;" for ".ew view" and the ASR's EuroWrapper:View.</summary>
     public static string FormatView(LayoutSettings s, Frame f, double scale) =>
-        string.Format(CultureInfo.InvariantCulture, "{0:F6} {1:F6} {2:F6} 0 {3}", f.Lat, f.Lon, scale, s.ChatTabsHeight);
+        string.Format(CultureInfo.InvariantCulture, "{0:F6} {1:F6} {2:F6} 0 {3}", f.Lat, f.Lon, scale, s.AirportChatTabsHeight);
+
+    /// <summary>The plug-in's word for a status line (".ew statusline shown|chatonly|hidden").</summary>
+    public static string StatusLineWord(StatusLine mode) => mode.ToString().ToLowerInvariant();
 
     private static string InstalledPluginPath(LayoutSettings s) => Path.Combine(s.DataFolder, Prefix, "EWPlugin.dll");
 

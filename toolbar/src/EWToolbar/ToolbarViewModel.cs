@@ -71,6 +71,7 @@ public sealed partial class ToolbarViewModel : ObservableObject
         StartMain = state.StartMain ?? true;
         CenterCommand = state.CenterCommand ?? false;
         Fill = state.LayoutMode != LayoutMode.Compact;
+        AirportStatusLine = state.AirportStatusLine ?? settings.AirportStatusLine;
         Expanded = state.Expanded ?? false;
         _running = Find();
         _wanted = [.. _list.Load() ?? [.. _running.Where(r => r != EuroScopeInstance.MainName).Order(StringComparer.Ordinal)]];
@@ -132,11 +133,32 @@ public sealed partial class ToolbarViewModel : ObservableObject
     [ObservableProperty]
     public partial bool Fill { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusLineShown), nameof(StatusLineChatOnly), nameof(StatusLineHidden))]
+    public partial StatusLine AirportStatusLine { get; set; }
+
+    // One per menu item: picking one picks the mode; unpicking the current one is ignored.
+    public bool StatusLineShown { get => AirportStatusLine == StatusLine.Shown; set => PickStatusLine(StatusLine.Shown, value); }
+    public bool StatusLineChatOnly { get => AirportStatusLine == StatusLine.ChatOnly; set => PickStatusLine(StatusLine.ChatOnly, value); }
+    public bool StatusLineHidden { get => AirportStatusLine == StatusLine.Hidden; set => PickStatusLine(StatusLine.Hidden, value); }
+
+    private void PickStatusLine(StatusLine mode, bool picked)
+    {
+        if (picked) AirportStatusLine = mode;
+        else OnPropertyChanged(mode switch
+        {
+            StatusLine.Shown => nameof(StatusLineShown),
+            StatusLine.ChatOnly => nameof(StatusLineChatOnly),
+            _ => nameof(StatusLineHidden),
+        });
+    }
+
     public LayoutSettings Settings => _base with
     {
         NoMain = !StartMain,
         CenterCommand = CenterCommand,
         Mode = Fill ? LayoutMode.Fill : LayoutMode.Compact,
+        AirportStatusLine = AirportStatusLine,
     };
 
     partial void OnExpandedChanged(bool value)
@@ -164,6 +186,18 @@ public sealed partial class ToolbarViewModel : ObservableObject
         if (!_loaded) return;
         _state.Update(s => s with { LayoutMode = value ? LayoutMode.Fill : LayoutMode.Compact });
         SetStatus($"Layout {(value ? "fills the screen" : "compact")}. Press Apply.");
+    }
+
+    partial void OnAirportStatusLineChanged(StatusLine value)
+    {
+        if (!_loaded) return;
+        _state.Update(s => s with { AirportStatusLine = value });
+        SetStatus($"Airport status line {value switch
+        {
+            StatusLine.ChatOnly => "without the command row",
+            StatusLine.Hidden => "hidden",
+            _ => "shown",
+        }}. Press Apply.");
     }
 
     [RelayCommand]

@@ -58,6 +58,9 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
             await EuroScopeProcesses.StopAsync(toClose.Select(r => r.ProcessId), StopTimeout, ct);
         }
 
+        // Before the view, which then follows the new radar area; sent to running windows too, so the
+        // option takes effect on Apply without restarting them.
+        var statusLine = StatusLineCommand(s);
         var jobs = new List<Job>();
         if (!s.NoMain) jobs.Add(new Job(EuroScopeInstance.MainName, ProfileFiles.WriteMainProfile(s), plan.Main, ReopenAsr: false, [], []));
         foreach (var a in plan.Airports)
@@ -67,7 +70,7 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
             var view = $".ew view {ProfileFiles.FormatView(s, f, plan.Scale)}";
             jobs.Add(s.UsePlugin
                 // .dcenter also moves the view, so .ew view comes after it.
-                ? new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: false, [$".dcenter {a.Icao}", view], [$".ew dcenter {a.Icao}", view])
+                ? new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: false, [$".dcenter {a.Icao}", view], [statusLine, $".ew dcenter {a.Icao}", view])
                 : new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: true, [$".dcenter {a.Icao}", .. s.CenterCommand ? [$".center {a.Icao}"] : Array.Empty<string>()], []));
         }
 
@@ -159,10 +162,13 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
         await Task.Delay(2000, ct);
     }
 
+    public static string StatusLineCommand(LayoutSettings s) => $".ew statusline {ProfileFiles.StatusLineWord(s.EffectiveAirportStatusLine)}";
+
     /// <summary>
     /// Waits until the plug-in in the process reports a loaded ASR, then sends the commands
     /// through its channel. False when the process has no channel (no plug-in, or one built before
-    /// the channel existed); throws when the plug-in rejects a command.
+    /// the channel existed); throws when the plug-in rejects a command. A status line it can't hide
+    /// (a plug-in older than the command, or an EuroScope.exe without the patch) stays, with a warning.
     /// </summary>
     private static async Task<bool> SendThroughChannelAsync(Job j, DateTime deadline, IProgress<string> progress, CancellationToken ct)
     {
@@ -182,6 +188,17 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
         {
             var reply = PluginChannel.Send(channel, c, 5000);
             if (reply == ChannelReply.Ok) continue;
+            if (c.StartsWith(".ew statusline ", StringComparison.Ordinal) && reply is ChannelReply.Invalid or ChannelReply.Unsupported)
+            {
+                // Showing it is what an unpatched EuroScope does anyway.
+                if (!c.EndsWith(" shown", StringComparison.Ordinal))
+                {
+                    progress.Report(reply == ChannelReply.Unsupported
+                        ? $"  {j.Name}: EuroScope.exe can't hide its status line, which covers the bottom of the airport; patch it with EWPatcher (\"Hideable status line\")"
+                        : $"  {j.Name}: its plug-in predates hiding the status line; close the window and Apply");
+                }
+                continue;
+            }
             throw new LayoutException($"EuroWrapper did not accept '{c}' (reply {reply}).");
         }
         return true;
