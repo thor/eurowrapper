@@ -35,14 +35,11 @@ private:
     void apply();
     void report(std::string_view message);
     void loadFromAsr();
-    protocol::Reply setProjection(ProjectionMode mode);
 
     Plugin& plugin_;
     bool asrLoaded_ = false;
     std::optional<View> view_;
     std::optional<PixelRect> appliedTo_;
-    std::optional<GeoArea> keptArea_;  // a view without .ew view, put back after a projection change
-
 };
 
 }  // namespace ew

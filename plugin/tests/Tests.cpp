@@ -1,6 +1,7 @@
 #include "../src/Channel.h"
 #include "../src/CodePatch.h"
 #include "../src/Command.h"
+#include "../src/ExeProjection.h"
 #include "../src/Geo.h"
 #include "../src/Projection.h"
 
@@ -97,7 +98,7 @@ void rejectsMalformedCommands() {
                                         ".ew view 60 11 0", ".ew view 91 11 0.2", ".ew view 60 181 0.2",
                                         ".ew view 60 11 0.2 -1 0", ".ew status now", ".ew zoom", ".ew dcenter",
                                         ".ew dcenter EN", ".ew dcenter ENGMX", ".ew dcenter EN-M", ".ew ready now", ".ew projection",
-                                        ".ew projection mercator", ".ew projection stereo flat"}) {
+                                        ".ew projection mercator", ".ew projection stereo flat", ".ew projection stereo"}) {
         expect(isError(parseCommand(line)), line);
     }
 }
@@ -119,13 +120,6 @@ void keepsCentreBetweenReserves() {
     const double above = (100 + 200) / 0.5 / 110574.0;
     const double below = 200 / 0.5 / 110574.0;
     expect(approximately(area.northEast.latitude.value, 60 + above) && approximately(area.southWest.latitude.value, 60 - below), "asymmetric reserves");
-}
-
-void parsesProjection() {
-    const auto stereo = commandOf(parseCommand(".ew projection stereo"));
-    expect(stereo && std::get<SetProjection>(*stereo).mode == ProjectionMode::Stereographic, "projection stereo");
-    const auto flat = commandOf(parseCommand(".ew projection flat"));
-    expect(flat && std::get<SetProjection>(*flat).mode == ProjectionMode::Flat, "projection flat");
 }
 
 constexpr double radiansPerDegree = std::numbers::pi / 180.0;
@@ -213,26 +207,6 @@ void equirectangularIsEuroScopes() {
     expect(approximately(back.latitude.value, 60.5) && approximately(back.longitude.value, 12.0), "LoadFromScreenCoord's formula");
 }
 
-void framesSurviveProjectionChange() {
-    const MapProjection flat{ProjectionMode::Flat, gardermoen};
-    const MapProjection stereo{ProjectionMode::Stereographic, gardermoen};
-    const LatLon southWest{Degrees{66}, Degrees{10}};
-    const LatLon northEast{Degrees{71}, Degrees{26}};
-    const PlaneFrame frame = frameOf(flat, southWest, northEast);
-
-    const auto [flatSouthWest, flatNorthEast] = cornersOf(flat, frame);
-    expect(approximately(flatSouthWest.latitude.value, 66) && approximately(flatNorthEast.longitude.value, 26), "same projection, same corners");
-
-    const auto [stereoSouthWest, stereoNorthEast] = cornersOf(stereo, frame);
-    const PlaneNm low = stereo.forward(stereoSouthWest);
-    const PlaneNm high = stereo.forward(stereoNorthEast);
-    const PlaneNm centre = stereo.forward(frame.centre);
-    expect(approximately((low.x + high.x) / 2, centre.x, 1e-6) && approximately((low.y + high.y) / 2, centre.y, 1e-6),
-           "centre stays the centre");
-    expect(approximately((high.x - low.x) / 2, frame.halfWidthNm, 1e-6) && approximately((high.y - low.y) / 2, frame.halfHeightNm, 1e-6),
-           "size stays the size");
-}
-
 void centresViewInStereographicPlane() {
     const View view{.centre = tromso, .scale = PixelsPerMetre{0.004}, .reserves = std::nullopt};
     const PixelRect radar{Pixels{0}, Pixels{0}, Pixels{1200}, Pixels{1000}};
@@ -274,16 +248,112 @@ void encodesJumps() {
     expect(jumpInstruction(0x2000, 0x1000) == std::array<std::uint8_t, 5>{0xE9, 0xFB, 0xEF, 0xFF, 0xFF}, "backward jump");
 }
 
+// EuroScope's CEuroScopeCoord and CChxCoord, and its two projection functions (__thiscall, ret 4).
+struct EuroScopeCoord {
+    double longitude;
+    double latitude;
+    bool valid;
+};
+struct ChxCoord {
+    double x;
+    double y;
+};
+using ToPlane = ChxCoord*(__thiscall*)(const EuroScopeCoord*, ChxCoord*);
+using FromPlane = void(__thiscall*)(EuroScopeCoord*, const ChxCoord*);
+
+bool close(double actual, double expected, double tolerance = 1e-9) {
+    return std::abs(actual - expected) <= tolerance * std::max(1.0, std::abs(expected));
+}
+
+bool sameLongitude(double actual, double expected) { return std::abs(std::remainder(actual - expected, 360.0)) <= 1e-9; }
+
+// Runs the projection functions of a EuroScope.exe copy the patcher wrote (patcher/tests run this),
+// through the entry points EuroScope's own callers use, against the plug-in's projection.
+void exeProjectionMatches(const std::wstring& path, ExeProjection::Kind expected) {
+    // Mapped as an image and relocated, but nothing in it runs except what the test calls.
+    const HMODULE module = LoadLibraryExW(path.c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES);
+    expect(module != nullptr, std::format("loads the exe (error {})", GetLastError()));
+    if (!module) return;
+    const auto base = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(module));
+    expect(base != preferredImageBase, "loaded elsewhere than its preferred base, so relocation is exercised");
+
+    const ExeProjection exe = ExeProjection::of(base);
+    expect(exe.kind() == expected, std::format("recognised as {}", describe(exe.kind())));
+
+    auto* const referenceLongitude = reinterpret_cast<double*>(base + 0x1BF8B0);
+    auto* const referenceLatitude = reinterpret_cast<double*>(base + 0x1BF8B8);
+    auto* const kx = reinterpret_cast<double*>(base + 0x1BA090);
+    const auto toPlane = reinterpret_cast<ToPlane>(base + 0x40700);
+    const auto fromPlane = reinterpret_cast<FromPlane>(base + 0x40940);
+
+    int compared = 0;
+    for (const LatLon centre : {gardermoen, tromso, LatLon{Degrees{-33.9}, Degrees{151.2}}, LatLon{Degrees{0}, Degrees{179.5}},
+                                LatLon{Degrees{88}, Degrees{-40}}}) {
+        // What UseAsReference (.dcenter) writes.
+        *referenceLongitude = centre.longitude.value;
+        *referenceLatitude = centre.latitude.value;
+        *kx = 60 * std::cos(centre.latitude.value * radiansPerDegree);
+        expect(exe.reference() && exe.reference()->latitude == centre.latitude, "reads the centre EuroScope set");
+        const MapProjection projection{exe.mode(), centre};
+
+        for (double latitude = -89; latitude <= 89; latitude += 8.9) {
+            for (double longitude = -180; longitude < 180; longitude += 7.5) {
+                const LatLon point{Degrees{latitude}, Degrees{longitude}};
+                const EuroScopeCoord coord{longitude, latitude, true};
+                ChxCoord plane{1, 1};
+                const ChxCoord* const returned = toPlane(&coord, &plane);
+                const PlaneNm want = projection.forward(point);
+                const auto where = std::format("{} {} around {} {}", latitude, longitude, centre.latitude.value, centre.longitude.value);
+                expect(returned == &plane, "returns its argument: " + where);
+                expect(close(plane.x, want.x) && close(plane.y, want.y),
+                       std::format("forward {}: ({}, {}), want ({}, {})", where, plane.x, plane.y, want.x, want.y));
+
+                EuroScopeCoord back{0, 0, false};
+                fromPlane(&back, &plane);
+                const LatLon wantBack = projection.inverse({plane.x, plane.y});
+                expect(back.valid && close(back.latitude, wantBack.latitude.value) && sameLongitude(back.longitude, wantBack.longitude.value),
+                       std::format("inverse {}: {} {}, want {} {}", where, back.latitude, back.longitude, wantBack.latitude.value,
+                                   wantBack.longitude.value));
+                ++compared;
+            }
+        }
+
+        const EuroScopeCoord invalid{10, 60, false};
+        ChxCoord zeroed{1, 1};
+        toPlane(&invalid, &zeroed);
+        expect(zeroed.x == 0 && zeroed.y == 0, "an invalid position projects to (0, 0)");
+
+        EuroScopeCoord atCentre{0, 0, false};
+        const ChxCoord origin{0, 0};
+        fromPlane(&atCentre, &origin);
+        expect(atCentre.valid && close(atCentre.latitude, centre.latitude.value) && sameLongitude(atCentre.longitude, centre.longitude.value),
+               "the origin is the centre");
+    }
+    // Thousands of calls: an x87 register left behind would have overflowed the stack into NaNs.
+    expect(compared > 1000, std::format("{} points compared", compared));
+    FreeLibrary(module);
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    // `--exe <path> flat|stereographic`: only the exe check, for patcher/tests.
+    if (argc == 4 && std::string_view{argv[1]} == "--exe") {
+        const std::string_view kind{argv[3]};
+        const std::string path{argv[2]};
+        exeProjectionMatches(std::wstring(path.begin(), path.end()),
+                             kind == "stereographic" ? ExeProjection::Kind::Stereographic : ExeProjection::Kind::Flat);
+        std::cout << (failures ? "FAILED" : "exe projection matches") << " (" << failures << " failures)\n";
+        return failures ? 1 : 0;
+    }
+
     const std::vector<std::function<void()>> tests{ignoresOtherCommands, parsesView,  parsesViewWithReserves,
                                                     parsesReleaseAndStatus, parsesCentreAndReady, channelRoundTrip, rejectsMalformedCommands,
-                                                    centresViewWithoutReserves, keepsCentreBetweenReserves, parsesProjection,
+                                                    centresViewWithoutReserves, keepsCentreBetweenReserves,
                                                     stereographicMatchesFlatScaleAtCentre, stereographicRoundTrips,
                                                     stereographicKeepsHeadingsFarFromCentre, stereographicRadiusFollowsDistance,
                                                     stereographicStaysFiniteAtAntipode, formatsSectorCoordinates, matchesRelocatedCode,
-                                                    encodesJumps, equirectangularIsEuroScopes, framesSurviveProjectionChange,
+                                                    encodesJumps, equirectangularIsEuroScopes,
                                                     centresViewInStereographicPlane};
     for (const auto& test : tests) test();
     std::cout << (failures ? "FAILED" : "all tests passed") << " (" << tests.size() << " tests, " << failures << " failures)\n";

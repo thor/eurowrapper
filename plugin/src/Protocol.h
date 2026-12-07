@@ -17,7 +17,8 @@ enum class Reply : int {
     Ok = 1,
     Invalid = 2,     // malformed command
     NotReady = 3,    // no radar screen with a loaded ASR yet, or no command line to type into
-    Unsupported = 4, // this EuroScope build can't take the projection hook
+    // 4 meant "this EuroScope build can't take the projection hook", before the projection moved
+    // into EWPatcher; don't reuse it.
 };
 
 }  // namespace ew::protocol

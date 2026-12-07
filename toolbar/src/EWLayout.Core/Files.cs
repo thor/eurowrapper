@@ -61,7 +61,6 @@ public sealed record EWState
     public bool? StartMain { get; init; }
     public bool? CenterCommand { get; init; }
     public LayoutMode? LayoutMode { get; init; }
-    public bool? Stereographic { get; init; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Other { get; set; }

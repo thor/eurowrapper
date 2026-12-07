@@ -2,7 +2,7 @@
 
 #include "Channel.h"
 #include "EuroScopeSdk.h"
-#include "ProjectionHook.h"
+#include "ExeProjection.h"
 #include "Protocol.h"
 
 #include <string_view>
@@ -25,7 +25,7 @@ public:
 
     static void report(EuroScopePlugIn::CPlugIn& plugin, std::string_view message);
 
-    [[nodiscard]] ProjectionHook& projection() { return projection_; }
+    [[nodiscard]] const ExeProjection& projection() const { return projection_; }
 
     // Collapses the chat lines EuroScope opens at startup, once per window: a later ASR, or chat
     // the user opens, is left alone.
@@ -37,7 +37,7 @@ private:
     std::vector<Screen*> screens_;  // not owned: each screen deletes itself when its ASR closes
     Channel channel_;
     bool startupChatCollapsed_ = false;
-    ProjectionHook projection_;  // last, so EuroScope's own projection is back before anything else goes
+    ExeProjection projection_ = ExeProjection::ofThisProcess();  // the exe's code never changes while it runs
 };
 
 }  // namespace ew

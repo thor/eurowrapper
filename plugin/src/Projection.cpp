@@ -28,10 +28,6 @@ std::string sectorAngle(double degrees, char positive, char negative) {
 
 }  // namespace
 
-std::string_view describe(ProjectionMode mode) {
-    return mode == ProjectionMode::Stereographic ? "stereo" : "flat";
-}
-
 Stereographic::Stereographic(LatLon centre)
     : centre_{centre},
       sinCentreLatitude_{std::sin(centre.latitude.value * radiansPerDegree)},
@@ -91,22 +87,6 @@ PlaneNm MapProjection::forward(LatLon point) const {
 
 LatLon MapProjection::inverse(PlaneNm point) const {
     return std::visit([&](const auto& projection) { return projection.inverse(point); }, projection_);
-}
-
-PlaneFrame frameOf(const MapProjection& projection, LatLon southWest, LatLon northEast) {
-    const PlaneNm low = projection.forward(southWest);
-    const PlaneNm high = projection.forward(northEast);
-    return {
-        .centre = projection.inverse({(low.x + high.x) / 2, (low.y + high.y) / 2}),
-        .halfWidthNm = (high.x - low.x) / 2,
-        .halfHeightNm = (high.y - low.y) / 2,
-    };
-}
-
-std::pair<LatLon, LatLon> cornersOf(const MapProjection& projection, const PlaneFrame& frame) {
-    const PlaneNm centre = projection.forward(frame.centre);
-    return {projection.inverse({centre.x - frame.halfWidthNm, centre.y - frame.halfHeightNm}),
-            projection.inverse({centre.x + frame.halfWidthNm, centre.y + frame.halfHeightNm})};
 }
 
 std::string sectorCoordinate(LatLon point) {

@@ -62,39 +62,9 @@ protocol::Reply Screen::execute(const Command& command) {
                               appliedTo_.reset();  // .dcenter moves the view; put it back afterwards
                               return Reply::Ok;
                           },
-                          [this](const SetProjection& set) { return setProjection(set.mode); },
                           [this](const QueryReady&) { return asrLoaded_ ? Reply::Ok : Reply::NotReady; },
                       },
                       command);
-}
-
-protocol::Reply Screen::setProjection(ProjectionMode mode) {
-    using protocol::Reply;
-    ProjectionHook& hook = plugin_.projection();
-    const ProjectionMode previous = hook.mode();
-    // Read before switching: EuroScope turns its frame into lat/lon through the projection.
-    EuroScopePlugIn::CPosition southWest, northEast;
-    GetDisplayArea(&southWest, &northEast);
-    const auto changed = hook.set(mode);
-    if (!changed) {
-        report(changed.error());
-        return Reply::Unsupported;
-    }
-    if (!*changed) return Reply::Ok;
-
-    // EuroScope keeps its map already projected and re-projects it only on .dcenter, which also
-    // centres the view on the point: re-centre on the current point, then put the view back.
-    const auto reference = hook.reference();
-    if (!reference) return Reply::NotReady;
-    if (!view_) {
-        const PlaneFrame shown = frameOf(MapProjection{previous, *reference}, toLatLon(southWest), toLatLon(northEast));
-        const auto [newSouthWest, newNorthEast] = cornersOf(MapProjection{mode, *reference}, shown);
-        keptArea_ = GeoArea{newSouthWest, newNorthEast};
-    }
-    if (!typeCommand(std::format(".dcenter {}", sectorCoordinate(*reference)))) return Reply::NotReady;
-    appliedTo_.reset();
-    RequestRefresh();
-    return Reply::Ok;
 }
 
 bool Screen::OnCompileCommand(const char* commandLine) {
@@ -117,9 +87,8 @@ void Screen::OnAsrContentLoaded(bool) {
 
 // Generated ASRs carry the window's view, so a new window comes up framed without being told.
 void Screen::loadFromAsr() {
-    // Projection first: its .dcenter re-centres on the current point, the airport's must come after.
-    for (const auto& [variable, prefix] : {std::pair{"Projection", ".ew projection "}, std::pair{"Dcenter", ".ew dcenter "},
-                                           std::pair{"View", ".ew view "}}) {
+    // The centre first: .dcenter moves the view, which .ew view then sets.
+    for (const auto& [variable, prefix] : {std::pair{"Dcenter", ".ew dcenter "}, std::pair{"View", ".ew view "}}) {
         const char* value = GetDataFromAsr(variable);
         if (!value || !*value) continue;
         if (const auto parsed = parseCommand(std::string{prefix} + value); parsed && *parsed) execute(**parsed);
@@ -128,11 +97,6 @@ void Screen::loadFromAsr() {
 
 void Screen::OnRefresh(HDC, int phase) {
     if (phase != EuroScopePlugIn::REFRESH_PHASE_AFTER_LISTS) return;
-    if (keptArea_) {
-        SetDisplayArea(toPosition(keptArea_->southWest), toPosition(keptArea_->northEast));
-        keptArea_.reset();
-        RequestRefresh();
-    }
     // The first refresh after the ASR loads: the window is up and its command line exists.
     if (asrLoaded_) plugin_.collapseStartupChat();
     if (!view_) return;
@@ -164,10 +128,10 @@ void Screen::apply() {
     if (radar.width() <= Pixels{0} || radar.height() <= Pixels{0}) return;
 
     const Reserves reserves = view_->reserves.value_or(measuredReserves());
-    const ProjectionHook& hook = plugin_.projection();
-    const auto reference = hook.reference();
-    const GeoArea area = hook.mode() != ProjectionMode::Flat && reference
-                             ? displayArea(*view_, reserves, radar, MapProjection{hook.mode(), *reference})
+    const ExeProjection& projection = plugin_.projection();
+    const auto reference = projection.reference();
+    const GeoArea area = projection.mode() != ProjectionMode::Flat && reference
+                             ? displayArea(*view_, reserves, radar, MapProjection{projection.mode(), *reference})
                              : displayArea(*view_, reserves, radar);
     SetDisplayArea(toPosition(area.southWest), toPosition(area.northEast));
     appliedTo_ = radar;
@@ -186,10 +150,10 @@ std::string Screen::status() {
     } else {
         text += " | no view";
     }
-    text += std::format(" | projection {}", describe(plugin_.projection().mode()));
+    text += std::format(" | projection {}", describe(plugin_.projection().kind()));
     if (const auto reference = plugin_.projection().reference()) text += std::format(" around {}", sectorCoordinate(*reference));
 
-    // Pixel to position and back runs both hooked functions, as a mouse click on a target does.
+    // Pixel to position and back runs both projection functions, as a mouse click on a target does.
     const PixelRect radar = radarArea();
     const POINT middle{static_cast<LONG>((radar.left.value + radar.right.value) / 2),
                        static_cast<LONG>((radar.top.value + radar.bottom.value) / 2)};

@@ -13,8 +13,6 @@ const string Usage = """
       --no-main             Leave out the main window (closes it if running).
       --center              Also centre each airport on its reference point (.center).
       --no-plugin           Frame airport windows without the EuroWrapper plug-in.
-      --stereo              Draw every EW window with a stereographic (globe-correct) map
-                            instead of EuroScope's flat one; needs the plug-in.
       --settings <file>     Settings file instead of "%APPDATA%\EuroScope\EW settings.json".
     """;
 
@@ -65,7 +63,7 @@ static (Command, IReadOnlyList<string>, LayoutSettings) Parse(string[] args)
     var command = Command.Apply;
     var airports = new List<string>();
     string? settingsFile = null, mode = null;
-    bool noMain = false, center = false, noPlugin = false, stereo = false;
+    bool noMain = false, center = false, noPlugin = false;
     for (var i = 0; i < args.Length; i++)
     {
         string Value() => ++i < args.Length ? args[i] : throw new LayoutException($"{args[i - 1]} needs a value.\n\n{Usage}");
@@ -78,7 +76,6 @@ static (Command, IReadOnlyList<string>, LayoutSettings) Parse(string[] args)
             case "--no-main": noMain = true; break;
             case "--center": center = true; break;
             case "--no-plugin": noPlugin = true; break;
-            case "--stereo": stereo = true; break;
             case "--settings": settingsFile = Value(); break;
             case var a when a.StartsWith('-'): throw new LayoutException($"Unknown option {args[i]}.\n\n{Usage}");
             default: airports.Add(args[i]); break;
@@ -93,7 +90,6 @@ static (Command, IReadOnlyList<string>, LayoutSettings) Parse(string[] args)
         NoMain = settings.NoMain || noMain,
         CenterCommand = settings.CenterCommand || center,
         NoPlugin = settings.NoPlugin || noPlugin,
-        Stereographic = settings.Stereographic || stereo,
     };
     return (command, Icao.Normalize(airports), settings);
 }

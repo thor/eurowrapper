@@ -21,7 +21,8 @@ public interface ILayoutRunner
 /// With the EuroWrapper plug-in, each airport's ASR carries its projection centre and view, so
 /// a new window comes up framed; running windows get ".ew dcenter" and ".ew view" through the
 /// plug-in's channel. The plug-in keeps that centre and scale whenever the window is moved or
-/// resized. Every window, the main one included, gets ".ew projection stereo|flat" too.
+/// resized. The map projection is EuroScope.exe's, set by EWPatcher; the plug-in frames views
+/// in whichever it finds.
 ///
 /// Without it, the window is framed by the ASR's WINDOWAREA alone. EuroScope opens the startup
 /// ASR while its window still has the dialog's initial size, then moves it to the profile's
@@ -57,10 +58,8 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
             await EuroScopeProcesses.StopAsync(toClose.Select(r => r.ProcessId), StopTimeout, ct);
         }
 
-        // Sent to running windows too, so the option takes effect on Apply without restarting them.
-        string[] projection = s.UsePlugin ? [ProjectionCommand(s)] : [];
         var jobs = new List<Job>();
-        if (!s.NoMain) jobs.Add(new Job(EuroScopeInstance.MainName, ProfileFiles.WriteMainProfile(s), plan.Main, ReopenAsr: false, [], projection));
+        if (!s.NoMain) jobs.Add(new Job(EuroScopeInstance.MainName, ProfileFiles.WriteMainProfile(s), plan.Main, ReopenAsr: false, [], []));
         foreach (var a in plan.Airports)
         {
             var (p, f) = (a.Place, a.Frame);
@@ -68,7 +67,7 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
             var view = $".ew view {ProfileFiles.FormatView(s, f, plan.Scale)}";
             jobs.Add(s.UsePlugin
                 // .dcenter also moves the view, so .ew view comes after it.
-                ? new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: false, [$".dcenter {a.Icao}", view], [.. projection, $".ew dcenter {a.Icao}", view])
+                ? new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: false, [$".dcenter {a.Icao}", view], [$".ew dcenter {a.Icao}", view])
                 : new Job(a.Icao, profiles[a.Icao], p, ReopenAsr: true, [$".dcenter {a.Icao}", .. s.CenterCommand ? [$".center {a.Icao}"] : Array.Empty<string>()], []));
         }
 
@@ -160,14 +159,10 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
         await Task.Delay(2000, ct);
     }
 
-    public static string ProjectionCommand(LayoutSettings s) => $".ew projection {(s.Stereographic ? "stereo" : "flat")}";
-
     /// <summary>
     /// Waits until the plug-in in the process reports a loaded ASR, then sends the commands
     /// through its channel. False when the process has no channel (no plug-in, or one built before
-    /// the channel existed); throws when the plug-in rejects a command. A projection it can't
-    /// switch to (a plug-in older than the command, or a EuroScope build the hook doesn't know)
-    /// leaves the window flat with a warning.
+    /// the channel existed); throws when the plug-in rejects a command.
     /// </summary>
     private static async Task<bool> SendThroughChannelAsync(Job j, DateTime deadline, IProgress<string> progress, CancellationToken ct)
     {
@@ -187,13 +182,6 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
         {
             var reply = PluginChannel.Send(channel, c, 5000);
             if (reply == ChannelReply.Ok) continue;
-            if (c.StartsWith(".ew projection ", StringComparison.Ordinal) && reply is ChannelReply.Invalid or ChannelReply.Unsupported)
-            {
-                progress.Report(reply == ChannelReply.Unsupported
-                    ? $"  {j.Name}: this EuroScope build can't use the stereographic map; it stays flat"
-                    : $"  {j.Name}: its plug-in predates the stereographic map; close the window and Apply");
-                continue;
-            }
             throw new LayoutException($"EuroWrapper did not accept '{c}' (reply {reply}).");
         }
         return true;

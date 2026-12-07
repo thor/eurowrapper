@@ -124,7 +124,6 @@ public sealed class ProfileFilesTests : IDisposable
         Assert.DoesNotContain("PLUGIN:EuroWrapper:View:old", asr);
         Assert.Contains("PLUGIN:EuroWrapper:Dcenter:TEST", asr);
         Assert.Matches(@"^PLUGIN:EuroWrapper:View:[\d.]+ [\d.]+ [\d.]+ 0 40$", Assert.Single(asr, l => l.StartsWith("PLUGIN:EuroWrapper:View:", StringComparison.Ordinal)));
-        Assert.DoesNotContain(asr, l => l.StartsWith("PLUGIN:EuroWrapper:Projection:", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -150,20 +149,6 @@ public sealed class ProfileFilesTests : IDisposable
         Assert.Equal("DisplayTypeName:Standard ES radar screen", _box.Read(@"ASR\EW\EW THREE GROUND.asr")[0]);
         Assert.Equal(_box.File(@"ASR\Ground.asr"), ProfileFiles.AirportAsr(_box.Settings, "three"));
         Assert.Equal(_box.File(@"ASR\TEST GROUND.asr"), ProfileFiles.AirportAsr(_box.Settings, "test"));
-    }
-
-    [Fact]
-    public void StereographicAsrAsksThePluginForIt()
-    {
-        WriteTest(_box.Settings with { Stereographic = true });
-        Assert.Contains("PLUGIN:EuroWrapper:Projection:stereo", _box.Read(@"ASR\EW\EW TEST GROUND.asr"));
-    }
-
-    [Fact]
-    public void ProjectionCommandFollowsTheOption()
-    {
-        Assert.Equal(".ew projection stereo", LayoutRunner.ProjectionCommand(_box.Settings with { Stereographic = true }));
-        Assert.Equal(".ew projection flat", LayoutRunner.ProjectionCommand(_box.Settings));
     }
 
     [Fact]
@@ -194,7 +179,7 @@ public sealed class ProfileFilesTests : IDisposable
     }
 
     [Fact]
-    public void MainProfileLoadsThePluginToSwitchItsProjection()
+    public void MainProfileLoadsThePlugin()
     {
         var prf = Latin1.ReadAllLines(ProfileFiles.WriteMainProfile(_box.Settings));
         Assert.Contains(@"Plugins	Plugin1	\EW\EWPlugin.dll", prf);

@@ -44,7 +44,6 @@ public static partial class ProfileFiles
             if (s.UsePlugin)
             {
                 // Read by the plug-in when the ASR loads, so a new window comes up framed without commands.
-                if (s.Stereographic) lines.Add("PLUGIN:EuroWrapper:Projection:stereo");
                 lines.Add($"PLUGIN:EuroWrapper:Dcenter:{a.Icao}");
                 lines.Add($"PLUGIN:EuroWrapper:View:{FormatView(s, a.Frame, plan.Scale)}");
             }
@@ -102,7 +101,7 @@ public static partial class ProfileFiles
 
     /// <summary>
     /// Writes "EW main.prf": the main profile with MainAsr as the ASR opened at startup, loading the
-    /// plug-in, which switches its projection. Returns its path. The plug-in copy is the one
+    /// plug-in, so `.ew status` works there too. Returns its path. The plug-in copy is the one
     /// <see cref="WriteAirportFiles"/> keeps current; it is installed here only when missing.
     /// </summary>
     public static string WriteMainProfile(LayoutSettings s)
