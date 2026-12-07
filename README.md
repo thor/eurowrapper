@@ -4,6 +4,8 @@
 
 EuroWrapper helps a VATSIM controller who works several airports at once in EuroScope. It turns one wide monitor into a workstation: a radar window in the middle and one window per airport around it. Each airport window shows that airport's ground layout, and every window uses the same scale, so taxiways and aircraft look the same size everywhere. A small toolbar adds and removes airports while you control.
 
+![EuroWrapper on a 3440×1440 monitor: a radar window in the middle and 22 airport windows from Bodø northwards around it, all at one scale](docs/images/north-norway.png)
+
 > [!WARNING]
 > EuroWrapper is experimental. It patches `EuroScope.exe` and drives EuroScope from the outside. When you control on the network, keep an unmodified EuroScope ready to fall back to, and please [report the issues](https://github.com/thor/eurowrapper/issues) you run into.
 
