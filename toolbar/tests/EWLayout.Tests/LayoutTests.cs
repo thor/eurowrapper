@@ -113,6 +113,20 @@ public sealed class PlannerTests : IDisposable
     }
 
     [Fact]
+    public void HiddenStatusLineGivesTheMessagePanelRowsToTheAirport()
+    {
+        string[] icaos = ["TEST", "TWO", "THREE"];
+        var shown = Planner.Plan(_box.Settings, icaos, Sandbox.WorkArea);
+        var hidden = Planner.Plan(_box.Settings with { AirportStatusLine = StatusLine.Hidden }, icaos, Sandbox.WorkArea);
+        Assert.All(shown.Airports, a => Assert.Equal(_box.Settings.MessageAreaHeight, a.Frame.BottomPx));
+        Assert.All(hidden.Airports, a => Assert.Equal(0, a.Frame.BottomPx));
+        var gain = hidden.Airports.Zip(shown.Airports, (h, s) => h.Scale - s.Scale).ToList();
+        // Width-bound windows keep their zoom; height-bound ones zoom in.
+        Assert.All(gain, g => Assert.True(g >= -1e-12));
+        Assert.Contains(gain, g => g > 0);
+    }
+
+    [Fact]
     public void FillZoomsEachAirportToFitItsWindow()
     {
         var plan = Planner.Plan(_box.Settings, ["TEST", "TWO", "THREE"], Sandbox.WorkArea);

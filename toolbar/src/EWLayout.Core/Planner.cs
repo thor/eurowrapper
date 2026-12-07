@@ -34,7 +34,9 @@ public static class Planner
         var sector = SectorPath(s);
         var screen = ScreenLayout.For(workArea, s);
         var measured = airports.Count > 0 ? SectorFile.Measure(sector, airports, s.MarginMeters) : [];
-        var frames = measured.Select(a => Framing.Frame(a, s.CenterCommand, s.ToolbarHeight, s.MessageAreaHeight)).ToList();
+        // A hidden status line takes the message panel with it, so its rows go to the airport.
+        var bottomPx = s.EffectiveAirportStatusLine == StatusLine.Hidden ? 0 : s.MessageAreaHeight;
+        var frames = measured.Select(a => Framing.Frame(a, s.CenterCommand, s.ToolbarHeight, bottomPx)).ToList();
 
         Packing packing;
         var main = screen.Main;
