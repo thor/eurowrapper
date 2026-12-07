@@ -9,7 +9,7 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
 - **One window per airport.** Each airport window shows that airport's ground layout, framed tightly around its runways, taxiways and aprons.
 - **One common scale.** Every airport window uses the same pixels per metre, so taxiways and aircraft look the same size everywhere. EuroWrapper picks the largest scale at which all your airports fit.
 - **No wasted screen.** In *Fill* mode (the default), the airport windows tile the sides of the screen and the main window takes all the remaining width. In *Compact* mode, the main window keeps a fixed width and each airport window is only as large as its airport.
-- **A radar main window.** The main window opens `Norway RADAR.asr` and uses the full screen height.
+- **A radar main window.** The main window opens your radar ASR and uses the full screen height.
 - **Clean airport windows.** Airport windows show only the METAR list. Your own list settings stay untouched.
 - **Windows that stay framed.** Move or resize an airport window and it keeps its airport centred at the same scale.
 - **A toolbar to steer it all.** Add and remove airports, apply the layout, and close everything from one place.
@@ -17,28 +17,24 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
 
 ## Use cases
 
-- **Covering several fields at once.** Watch Gardermoen, Flesland and Sola side by side while you work the radar in the middle.
-- **Changing the set mid-session.** Traffic moves north? Add Værnes, remove Sola, and press Apply. EuroWrapper closes, opens and rearranges only what changed.
+- **Covering several fields at once.** Watch your three busiest airports side by side while you work the radar in the middle.
+- **Changing the set mid-session.** Traffic moves elsewhere? Add one airport, remove another, and press Apply. EuroWrapper closes, opens and rearranges only what changed.
 - **Starting a session in one step.** Press Apply once and every window opens in its place, framed and ready.
 - **Ending a session in one step.** Click × on the toolbar to close every EuroWrapper window and the toolbar itself.
 
 ## Requirements
 
-- Windows with an ultrawide monitor (the widest monitor is used).
-- EuroScope 3.2.3.2, installed in `C:\Program Files (x86)\EuroScope`.
-- The toolbar, the command line and the resize patcher need the .NET 10 Desktop Runtime. If it's missing, Windows offers to download it the first time you open one of them.
-- To build the plug-in: Visual Studio 2022 Build Tools with the C++ workload. To build the toolbar and the patcher: the .NET 10 SDK (`mise install` sets it up).
-- Optional: [mise](https://mise.jdx.dev) for the short task commands below.
+- Windows with an ultrawide monitor (EuroWrapper uses the widest one).
+- EuroScope 3.2.3.2.
+- The .NET 10 Desktop Runtime. If it's missing, Windows offers to download it the first time you open one of EuroWrapper's programs.
 
 ## Setup
 
-1. **Patch EuroScope once.** The patch lets EuroScope's main window take any size. Open the patcher:
+1. **Download EuroWrapper.** From the [releases page](https://github.com/thor/eurowrapper/releases), download `EWPatcher.exe` from the latest patcher release, and `EWToolbar.exe` and `EWLayout.exe` from the latest toolbar release. Put the toolbar and `EWLayout.exe` in the same folder.
 
-   ```cmd
-   mise run patcher
-   ```
+2. **Add the plug-in.** The EuroWrapper plug-in, `EWPlugin.dll`, keeps each airport window framed, lets the toolbar talk to EuroScope directly, and is needed to hide the status line. Put it next to `EWToolbar.exe`. The releases don't include it yet; [CONTRIBUTING.md](CONTRIBUTING.md) shows how to build it. EuroWrapper also works without the plug-in, but framing is slower and doesn't survive resizing.
 
-   Or run `patcher\bin\EWPatcher.exe` once `mise run build:patcher` has built it. The patcher shows whether `EuroScope.exe` is patched. Close EuroScope, tick the patches you want and press Apply, then approve the Windows administrator prompt:
+3. **Patch EuroScope once.** The patch lets EuroScope's main window take any size. Open `EWPatcher.exe`. It shows whether `EuroScope.exe` is patched; if EuroScope isn't in `C:\Program Files (x86)\EuroScope`, pick its `EuroScope.exe`. Close EuroScope, tick the patches you want and press Apply, then approve the Windows administrator prompt:
    - **Borderless window**: resizable, with no Windows title bar. You drag the window by EuroScope's own title bar.
    - **Hideable status line**: with Borderless, EuroWrapper can hide the status line below its airport windows (see [Hiding the status line](#hiding-the-status-line)). EuroScope looks unchanged until EuroWrapper asks, so your other profiles keep theirs.
    - **Globe-correct map (stereographic)**: see [Globe-correct map](#globe-correct-map).
@@ -48,25 +44,22 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
 
    The patcher only changes the original 3.2.3.2 file, or one it patched itself. The first time it patches, it keeps the original as `EuroScope.exe.orig`.
 
-2. **Build the plug-in.** The EuroWrapper plug-in keeps each airport window framed and lets the toolbar talk to EuroScope directly.
+4. **Tell EuroWrapper your setup.** Create `EW settings.json` in your EuroScope profile folder (`%APPDATA%\EuroScope`) and name the profile and ASRs you control with:
 
-   ```cmd
-   mise run build
+   ```json
+   {
+     "Profile": "%APPDATA%\\EuroScope\\My GND.prf",
+     "SectorProfile": "%APPDATA%\\EuroScope\\My RADAR.prf",
+     "Asr": "%APPDATA%\\EuroScope\\ASR\\Ground.asr",
+     "MainAsr": "%APPDATA%\\EuroScope\\ASR\\Radar.asr"
+   }
    ```
 
-   Without mise, run `plugin\build.cmd`. EuroWrapper also works without the plug-in, but framing is slower and doesn't survive resizing.
-
-3. **Check the defaults.** EuroWrapper starts from your EuroScope profiles. Out of the box it uses the Norwegian (ENOR) setup: the `Thor ENOR GND.prf` profile, the sector file from `Norway NC.prf`, `Norway GROUND.asr` for airports and `Norway RADAR.asr` for the main window. See [Configuration](#configuration) to change them.
+   `Profile` is the profile airport windows start from, `SectorProfile` the one whose sector file holds your airports, and `Asr` and `MainAsr` the ASRs of the airport windows and the main window. If EuroScope isn't in `C:\Program Files (x86)\EuroScope`, add `"EuroScope"` with the path to its `EuroScope.exe`. [Configuration](#configuration) lists every setting.
 
 ## Everyday use
 
-Start the toolbar:
-
-```cmd
-mise run toolbar
-```
-
-`mise run toolbar` builds `toolbar\bin\EWToolbar.exe` and opens it. After that, you can double-click the exe or pin it to the taskbar. The plug-in is copied next to it when it's built.
+Start `EWToolbar.exe`. You can pin it to the taskbar.
 
 The toolbar sits on top of the screen as a small **EW** button.
 
@@ -99,9 +92,9 @@ EuroWrapper remembers your airports and toolbar settings between sessions.
 
 ### Globe-correct map
 
-EuroScope draws the map flat: it stretches everything east–west the further you are north or south of the map's centre point, so headings, angles and range rings drift. With the centre at Gardermoen, a heading at Tromsø can be drawn 10° off, and the airspace there is 43% too wide.
+EuroScope draws the map flat: it stretches everything east–west the further you are north or south of the map's centre point, so headings, angles and range rings drift. With the centre at Oslo Gardermoen, a heading at Tromsø can be drawn 10° off, and the airspace there is 43% too wide.
 
-In the patcher, tick **Globe-correct map (stereographic)** and press Apply, with EuroScope closed. Every EuroScope window, EuroWrapper's or not, then draws a stereographic map from the moment it opens: headings and angles are true everywhere, circles stay circles, and distances are within 1% across Norway. North tilts slightly away from the centre point, as on a real radar display. Untick it and Apply to get EuroScope's own map back. The EuroWrapper plug-in frames airport windows in whichever map the patcher installed; `.ew status` shows which. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
+In the patcher, tick **Globe-correct map (stereographic)** and press Apply, with EuroScope closed. Every EuroScope window, EuroWrapper's or not, then draws a stereographic map from the moment it opens: headings and angles are true everywhere, circles stay circles, and distances are within 1% across all of Norway with the centre at Gardermoen. North tilts slightly away from the centre point, as on a real radar display. Untick it and Apply to get EuroScope's own map back. The EuroWrapper plug-in frames airport windows in whichever map the patcher installed; `.ew status` shows which. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
 
 ### Hiding the status line
 
@@ -118,13 +111,13 @@ Then press Apply. The airports get the space, and commands still work: what you 
 `EWLayout.exe`, next to the toolbar, does the same as Apply without the toolbar:
 
 ```cmd
-toolbar\bin\EWLayout.exe ENGM ENBR ENZV   # open or update the layout; saves the list
-toolbar\bin\EWLayout.exe                  # use the saved airport list
-toolbar\bin\EWLayout.exe --stop           # close every EuroWrapper window
-toolbar\bin\EWLayout.exe --plan ENGM ENBR # print the layout without opening anything
+EWLayout.exe ENGM ENBR ENZV   # open or update the layout; saves the list
+EWLayout.exe                  # use the saved airport list
+EWLayout.exe --stop           # close every EuroWrapper window
+EWLayout.exe --plan ENGM ENBR # print the layout without opening anything
 ```
 
-Options: `--mode Fill|Compact`, `--no-main`, `--center`, `--no-plugin`, `--status-line Shown|ChatOnly|Hidden`, and `--settings <file>` (see below). `EWLayout.exe --help` lists them. `mise run layout`, `mise run stop` and `mise run plan ENGM ENBR` run the same commands.
+Options: `--mode Fill|Compact`, `--no-main`, `--center`, `--no-plugin`, `--status-line Shown|ChatOnly|Hidden`, and `--settings <file>` (see below). `EWLayout.exe --help` lists them.
 
 ## Configuration
 
@@ -132,7 +125,7 @@ EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDA
 
 ```json
 {
-  "Profile": "%APPDATA%\\EuroScope\\Thor ENOR GND.prf",
+  "Profile": "%APPDATA%\\EuroScope\\My GND.prf",
   "MarginMeters": 150,
   "AirportLists": ["METAR", "DEP"]
 }
@@ -143,7 +136,7 @@ EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDA
 | `Profile` | The EuroScope profile airport windows start from. Its folder gets every generated file. |
 | `SectorProfile` | The profile whose sector file EuroWrapper measures airports with. |
 | `Asr` | The ASR airport windows start from. An airport with its own `<ICAO> GROUND.asr` (or `<ICAO> GND.asr`) in the same folder starts from that one instead, with its display type, plug-in settings and visible items. EuroWrapper sets its frame, keeps it north-up and uses the profile's sector file. |
-| `MainProfile`, `MainAsr` | The profile and ASR of the main window. |
+| `MainProfile`, `MainAsr` | The profile and ASR of the main window. `MainProfile` defaults to `Profile`. |
 | `Mode` | `Fill` or `Compact`: how the screen is shared. |
 | `NoMain` | `true` leaves out the main window. |
 | `MarginMeters` | Extra space around each airport. |
@@ -152,7 +145,7 @@ EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDA
 | `AirportSettings` | EuroScope settings airport windows change, per airport (see below). Default: chat handler display levels 0, METAR panel in the top right corner. |
 | `NoPlugin` | `true` frames airport windows without the plug-in. |
 | `AirportStatusLine` | `Shown` (default), `ChatOnly` or `Hidden`: EuroScope's status line below airport windows (see [Hiding the status line](#hiding-the-status-line)). The toolbar starts from it, then remembers its own menu choice. |
-| `EuroScope`, `PluginPath` | Where `EuroScope.exe` and `EWPlugin.dll` are. |
+| `EuroScope`, `PluginPath` | Where `EuroScope.exe` and `EWPlugin.dll` are. By default, `C:\Program Files (x86)\EuroScope\EuroScope.exe` and next to the toolbar. |
 
 ### Airport window settings
 
@@ -170,7 +163,7 @@ Setting `AirportSettings` replaces the whole default, so copy the parts you want
 }
 ```
 
-The window measurements (`ToolbarHeight`, `MessageAreaHeight`, `CommandBarHeight`, `ChatTabsHeight`, `MinWidth`, `MinHeight`, `Gap`, `TopReserve`, `StartupTimeoutSeconds`) are documented in `toolbar\src\EWLayout.Core\LayoutSettings.cs`. A misspelt setting is reported instead of ignored.
+The window measurements (`ToolbarHeight`, `MessageAreaHeight`, `CommandBarHeight`, `ChatTabsHeight`, `MinWidth`, `MinHeight`, `Gap`, `TopReserve`, `StartupTimeoutSeconds`) are documented in [`LayoutSettings.cs`](toolbar/src/EWLayout.Core/LayoutSettings.cs). A misspelt setting is reported instead of ignored.
 
 ## How it works
 
@@ -182,27 +175,11 @@ EuroWrapper recognises its own windows by the profile they were started with. An
 
 ## Troubleshooting
 
-- **An airport window loses its framing when you resize it.** The window runs without the plug-in. Build it (`mise run build`), close that window, and press Apply.
+- **An airport window loses its framing when you resize it.** The window runs without the plug-in. Put `EWPlugin.dll` next to `EWToolbar.exe`, close that window, and press Apply.
 - **Apply reports an error.** Hover over the status text in the toolbar to see the full log.
 - **The EuroScope toolbar doesn't stretch with the window.** Apply the resize patch (see [Setup](#setup)).
 - **EuroScope logs that it can't write `ipaddr.txt`.** That's expected: EuroWrapper runs EuroScope without administrator rights, and EuroScope can't write into its program folder. It doesn't affect anything.
 
-## Development
+## Contributing
 
-| Command | What it does |
-|---|---|
-| `mise run build` | Builds the plug-in. |
-| `mise run build:toolbar` | Builds the plug-in, then `toolbar\bin\EWToolbar.exe` and `EWLayout.exe` with the plug-in next to them. |
-| `mise run build:patcher` | Builds the resize patcher into `patcher\bin\EWPatcher.exe`. |
-| `mise run test` | Runs the plug-in's, the toolbar's and the patcher's unit tests. Opens no windows. |
-| `mise run patcher` | Opens the resize patcher. |
-| `mise run plan` | Prints a layout without opening anything. |
-| `mise run toolbar` | Starts the toolbar. |
-| `mise run layout` | Opens or updates the layout from the command line. |
-| `mise run stop` | Closes every EuroWrapper window. |
-| `mise run caves` | Assembles the patcher's machine-code sources in `patcher\caves` and prints the bytes the patch files carry. |
-| `mise run clean` | Removes the plug-in, toolbar and patcher build output. |
-
-Versions and changelogs come from [release-please](https://github.com/googleapis/release-please): each tool (the toolbar and the patcher) is released on its own, with tags like `patcher-v1.1.0`. Write commit messages as Conventional Commits with the tool as scope, for example `feat(patcher): …` or `fix(patcher): …`. The patcher shows its version in its title bar and under the ⓘ button.
-
-`AGENTS.md` collects the details that matter when you change the code: how EuroScope behaves, known pitfalls, and how to test safely next to a running session.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers building from source, the `mise` tasks, testing next to a running session, and how releases are made. The patcher shows its version in its title bar and under the ⓘ button.
