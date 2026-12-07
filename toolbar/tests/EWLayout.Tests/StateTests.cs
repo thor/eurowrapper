@@ -35,6 +35,16 @@ public sealed class StateTests : IDisposable
         Assert.Contains("\"AirportStatusLine\": \"Hidden\"", json, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(@"""C:\ES\EuroScope.exe"" C:\Data\EW\ENGM.prf", "ENGM")]
+    [InlineData(@"""C:\ES\EuroScope.exe"" ""C:\Data\EW\engm.prf""", "ENGM")]
+    [InlineData(@"""C:\ES\EuroScope.exe"" C:\Data\EW\main.prf", EuroScopeInstance.MainName)]
+    [InlineData(@"""C:\ES\EuroScope.exe"" C:\Data\EW\ENGM.prfx", null)]
+    [InlineData(@"""C:\ES\EuroScope.exe"" C:\Other\Data\EW\ENGM.prf", null)]
+    [InlineData(@"""C:\ES\EuroScope.exe"" C:\Data\ENGM.prf", null)]
+    public void RecognisesEWWindowsByCommandLine(string commandLine, string? expected) =>
+        Assert.Equal(expected, EuroScopeProcesses.NameIn(@"C:\Data", commandLine));
+
     [Fact]
     public void AirportListNormalisesAndRoundTrips()
     {

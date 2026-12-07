@@ -23,7 +23,6 @@ public static class EuroScopeProcesses
     /// </summary>
     public static IReadOnlyList<EuroScopeInstance> Find(LayoutSettings s)
     {
-        var pattern = new Regex("\"" + Regex.Escape(Path.Combine(s.DataFolder, ProfileFiles.Prefix)) + @"\\([A-Za-z0-9]+)\.prf""", RegexOptions.IgnoreCase);
         var exe = Path.GetFileName(s.EuroScope).Replace("'", "", StringComparison.Ordinal);
         using var searcher = new ManagementObjectSearcher($"SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = '{exe}'");
         using var processes = searcher.Get();
@@ -32,12 +31,21 @@ public static class EuroScopeProcesses
         {
             using (p)
             {
-                if (p["CommandLine"] is not string commandLine || pattern.Match(commandLine) is not { Success: true } m) continue;
-                var name = m.Groups[1].Value.ToUpperInvariant();
-                result.Add(new EuroScopeInstance(name == "MAIN" ? EuroScopeInstance.MainName : name, (int)(uint)p["ProcessId"]));
+                if (p["CommandLine"] is string commandLine && NameIn(s.DataFolder, commandLine) is { } name)
+                    result.Add(new EuroScopeInstance(name, (int)(uint)p["ProcessId"]));
             }
         }
         return result;
+    }
+
+    /// <summary>The EW window a command line starts (an ICAO, or "main"), or null for any other EuroScope.</summary>
+    internal static string? NameIn(string dataFolder, string commandLine)
+    {
+        // Process.Start quotes the profile only when its path has a space.
+        var m = Regex.Match(commandLine, "(?:^|[\\s\"])" + Regex.Escape(Path.Combine(dataFolder, ProfileFiles.Prefix)) + @"\\([A-Za-z0-9]+)\.prf(?=[\s""]|$)", RegexOptions.IgnoreCase);
+        if (!m.Success) return null;
+        var name = m.Groups[1].Value.ToUpperInvariant();
+        return name == "MAIN" ? EuroScopeInstance.MainName : name;
     }
 
     /// <summary>
