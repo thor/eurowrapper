@@ -5,12 +5,6 @@ using EWLayout.Core;
 
 namespace EWToolbar;
 
-/// <summary>Questions the toolbar asks the user before an action that closes windows.</summary>
-public interface IConfirm
-{
-    bool Ask(string question, bool warning = false);
-}
-
 public sealed partial class AirportChip(string icao, AirportState state, ToolbarViewModel owner)
 {
     public string Icao { get; } = icao;
@@ -47,9 +41,9 @@ public sealed partial class AirportChip(string icao, AirportState state, Toolbar
 public sealed partial class ToolbarViewModel : ObservableObject
 {
     private readonly LayoutSettings _base;
-    private readonly ILayoutRunner _runner;
-    private readonly IInstanceFinder _instances;
-    private readonly IConfirm _confirm;
+    private readonly LayoutRunner _runner;
+    // Asks the user (question, warning) before an action that closes windows; true for OK.
+    private readonly Func<string, bool, bool> _confirm;
     private readonly AirportList _list;
     private readonly StateStore _state;
     private readonly IReadOnlySet<string> _known;
@@ -57,11 +51,10 @@ public sealed partial class ToolbarViewModel : ObservableObject
     private readonly List<string> _log = [];
     private HashSet<string> _running = [];
 
-    public ToolbarViewModel(LayoutSettings settings, ILayoutRunner runner, IInstanceFinder instances, IConfirm confirm, IReadOnlySet<string> knownAirports)
+    public ToolbarViewModel(LayoutSettings settings, LayoutRunner runner, Func<string, bool, bool> confirm, IReadOnlySet<string> knownAirports)
     {
         _base = settings;
         _runner = runner;
-        _instances = instances;
         _confirm = confirm;
         _known = knownAirports;
         _list = new AirportList(settings.DataFolder);
@@ -171,7 +164,9 @@ public sealed partial class ToolbarViewModel : ObservableObject
         if (!_loaded) return;
         _state.Update(s => s with { StartMain = value });
         Refresh();
-        SetStatus($"Main window {(value ? "on" : "off")}. Press Apply.");
+        SetStatus(value ? "Main window on. Press Apply."
+            : _running.Contains(EuroScopeInstance.MainName) ? $"Main window off. {LayoutRunner.CloseMainYourself}"
+            : "Main window off.");
     }
 
     partial void OnCenterCommandChanged(bool value)
@@ -239,16 +234,23 @@ public sealed partial class ToolbarViewModel : ObservableObject
     private async Task ApplyAsync() => await RunAsync((settings, progress) => _runner.ApplyAsync(settings, [.. _wanted], progress));
 
     [RelayCommand(CanExecute = nameof(NotBusy))]
-    private Task CloseAllAsync() =>
-        _confirm.Ask("Close every EW EuroScope window (airports and main)?")
-            ? RunAsync((settings, progress) => _runner.StopAsync(settings, progress))
-            : Task.CompletedTask;
+    private Task<bool> CloseAllAsync() => CloseWindowsAsync("Close every EW EuroScope window?");
 
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task CloseAllAndExitAsync()
     {
-        if (!_confirm.Ask("Close every EW EuroScope window (airports and main) and the toolbar?")) return;
-        if (await RunAsync((settings, progress) => _runner.StopAsync(settings, progress))) ExitRequested?.Invoke(this, EventArgs.Empty);
+        if (await CloseWindowsAsync("Close every EW EuroScope window and the toolbar?")) ExitRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    // The user closes the main window, which can ask to save; then the airport windows are killed.
+    private async Task<bool> CloseWindowsAsync(string question)
+    {
+        if (!_confirm(question, false)) return false;
+        while ((await Task.Run(Find)).Contains(EuroScopeInstance.MainName))
+        {
+            if (!_confirm($"{LayoutRunner.CloseMainYourself}\n\nPress OK once it has closed, and the airport windows close too.", false)) return false;
+        }
+        return await RunAsync((settings, progress) => LayoutRunner.StopAsync(settings, progress));
     }
 
     private bool NotBusy() => !Busy;
@@ -273,7 +275,7 @@ public sealed partial class ToolbarViewModel : ObservableObject
     }
 
     /// <summary>Whether the toolbar may close now; asks while a layout runs.</summary>
-    public bool CanExit() => !Busy || _confirm.Ask("A layout is still running. Exit anyway?", warning: true);
+    public bool CanExit() => !Busy || _confirm("A layout is still running. Exit anyway?", true);
 
     // Runs a layout off the UI thread; its progress lines show as the status.
     private async Task<bool> RunAsync(Func<LayoutSettings, IProgress<string>, Task> work)
@@ -305,7 +307,7 @@ public sealed partial class ToolbarViewModel : ObservableObject
         return ok;
     }
 
-    private HashSet<string> Find() => [.. _instances.Find(_base).Select(i => i.Name)];
+    private HashSet<string> Find() => [.. EuroScopeProcesses.Find(_base).Select(i => i.Name)];
 
     private void Refresh()
     {

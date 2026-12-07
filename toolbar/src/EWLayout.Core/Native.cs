@@ -82,8 +82,6 @@ public static class EuroScopeWindow
         Win32.PostMessage(edit, Win32.WmKeyDown, Win32.VkReturn, 0x001C0001);
         Win32.PostMessage(edit, Win32.WmKeyUp, Win32.VkReturn, unchecked((int)0xC01C0001));
     }
-
-    public static void Close(nint h) => Win32.PostMessage(h, Win32.WmClose, 0, 0);
 }
 
 /// <summary>The plug-in's replies (plugin/src/Protocol.h).</summary>
@@ -163,7 +161,7 @@ internal static partial class Win32
 {
     public const int SwRestore = 9;
     public const uint SwpNoSize = 0x0001, SwpNoZOrder = 0x0004, SwpNoActivate = 0x0010;
-    public const uint WmSetText = 0x000C, WmChar = 0x0102, WmKeyDown = 0x0100, WmKeyUp = 0x0101, WmClose = 0x0010, WmCopyData = 0x004A;
+    public const uint WmSetText = 0x000C, WmChar = 0x0102, WmKeyDown = 0x0100, WmKeyUp = 0x0101, WmCopyData = 0x004A;
     public const int VkReturn = 0x0D;
     public const uint SmtoAbortIfHung = 0x0002;
     public static readonly nint HwndMessage = -3;

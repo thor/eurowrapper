@@ -36,7 +36,7 @@ All tasks run in `cmd`. `mise tasks` lists them.
 | `mise run patcher` | Builds and opens the patcher. |
 | `mise run plan ENGM ENBR` | Prints a layout without opening anything. |
 | `mise run layout ENGM ENBR` | Opens or updates the layout from the command line. **Opens EuroScope windows.** |
-| `mise run stop` | Closes every EuroWrapper window. |
+| `mise run stop` | Closes every EuroWrapper airport window, once you have closed the EuroWrapper main window yourself. |
 | `mise run caves` | Assembles `patcher\caves` and prints the bytes the patch files carry. |
 | `mise run logo` | Renders the logos. |
 | `mise run clean` | Removes the plug-in, toolbar and patcher build output. |

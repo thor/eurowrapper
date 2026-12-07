@@ -2,19 +2,6 @@ using System.Diagnostics;
 
 namespace EWLayout.Core;
 
-public interface ILayoutRunner
-{
-    /// <summary>
-    /// Brings the running EW windows in line with <paramref name="airports"/>: closes windows of
-    /// airports no longer wanted (and duplicates), starts missing ones, and moves and re-frames
-    /// them all, because the common scale changes with the set of airports.
-    /// </summary>
-    Task ApplyAsync(LayoutSettings s, IReadOnlyList<string> airports, IProgress<string> progress, CancellationToken ct = default);
-
-    /// <summary>Closes every EW airport window and the main window.</summary>
-    Task StopAsync(LayoutSettings s, IProgress<string> progress, CancellationToken ct = default);
-}
-
 /// <summary>
 /// Opens one EuroScope window per airport around a main window.
 ///
@@ -31,9 +18,19 @@ public interface ILayoutRunner
 /// reopened through fast key 1 once the window has its final size, and ".dcenter ICAO" is typed:
 /// it sets the projection centre, without which an airport far from the previous centre is
 /// drawn distorted. ".center ICAO" follows with CenterCommand.
+///
+/// EW never closes the main window: it can hold a session recording or settings, and EuroScope
+/// asks about them on exit. The user closes it; airport windows are killed.
 /// </summary>
-public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea) : ILayoutRunner
+public sealed class LayoutRunner(Func<Rect> workArea)
 {
+    public const string CloseMainYourself = "Close the EW main window yourself: EuroScope may ask to save its session recording or settings.";
+
+    /// <summary>
+    /// Brings the running EW windows in line with <paramref name="airports"/>: kills windows of
+    /// airports no longer wanted (and duplicates), starts missing ones, and moves and re-frames
+    /// them all, because the common scale changes with the set of airports.
+    /// </summary>
     public async Task ApplyAsync(LayoutSettings s, IReadOnlyList<string> airports, IProgress<string> progress, CancellationToken ct = default)
     {
         airports = Icao.Normalize(airports);
@@ -47,15 +44,16 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
 
         var existing = new Dictionary<string, EuroScopeInstance>();
         var toClose = new List<EuroScopeInstance>();
-        foreach (var r in instances.Find(s))
+        foreach (var r in EuroScopeProcesses.Find(s))
         {
-            if (r.IsMain ? s.NoMain : !airports.Contains(r.Name) || existing.ContainsKey(r.Name)) toClose.Add(r);
+            if (r.IsMain && s.NoMain) progress.Report($"The main window stays open. {CloseMainYourself}");
+            else if (!r.IsMain && (!airports.Contains(r.Name) || existing.ContainsKey(r.Name))) toClose.Add(r);
             else existing[r.Name] = r;
         }
         if (toClose.Count > 0)
         {
             progress.Report($"Closing {string.Join(", ", toClose.Select(r => r.Name))} ...");
-            await EuroScopeProcesses.StopAsync(toClose.Select(r => r.ProcessId), StopTimeout, ct);
+            await EuroScopeProcesses.KillAsync(toClose.Select(r => r.ProcessId), ct);
         }
 
         // Before the view, which then follows the new radar area; sent to running windows too, so the
@@ -108,16 +106,18 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
         progress.Report($"Layout done: {names}{(s.NoMain ? "" : " + main")}.");
     }
 
-    public async Task StopAsync(LayoutSettings s, IProgress<string> progress, CancellationToken ct = default)
+    /// <summary>Kills every EW airport window, once the user has closed the main window.</summary>
+    public static async Task StopAsync(LayoutSettings s, IProgress<string> progress, CancellationToken ct = default)
     {
-        var running = instances.Find(s);
+        var running = EuroScopeProcesses.Find(s);
+        if (running.Any(r => r.IsMain)) throw new LayoutException($"{CloseMainYourself} Then close all again.");
         if (running.Count == 0)
         {
             progress.Report("No EW windows are running.");
             return;
         }
         progress.Report($"Closing {string.Join(", ", running.Select(r => r.Name))} ...");
-        await EuroScopeProcesses.StopAsync(running.Select(r => r.ProcessId), StopTimeout, ct);
+        await EuroScopeProcesses.KillAsync(running.Select(r => r.ProcessId), ct);
         progress.Report("Closed all EW windows.");
     }
 
@@ -203,8 +203,6 @@ public sealed class LayoutRunner(IInstanceFinder instances, Func<Rect> workArea)
         }
         return true;
     }
-
-    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
 
     private sealed record Job(string Name, string Profile, Rect Place, bool ReopenAsr, IReadOnlyList<string> Commands, IReadOnlyList<string> ChannelCommands)
     {

@@ -100,7 +100,7 @@ The right-click menu lets you:
 - centre airports on their reference point instead of framing their layout,
 - draw every window with a globe-correct map (see the next section),
 - hide the status line below the airport windows (see [Hiding the status line](#hiding-the-status-line)),
-- close all EuroWrapper windows but keep the toolbar,
+- close all EuroWrapper windows but keep the toolbar (it asks you to close the main window yourself first, as EuroScope may ask to save its session recording or settings; the airport windows then close),
 - put the toolbar back in its default place,
 - exit the toolbar and leave the windows open.
 
@@ -129,7 +129,7 @@ Then press Apply. The airports get the space, and commands still work: what you 
 ```cmd
 EWLayout.exe ENGM ENBR ENZV   # open or update the layout; saves the list
 EWLayout.exe                  # use the saved airport list
-EWLayout.exe --stop           # close every EuroWrapper window
+EWLayout.exe --stop           # close the airport windows, once you've closed the main window
 EWLayout.exe --plan ENGM ENBR # print the layout without opening anything
 ```
 

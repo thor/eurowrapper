@@ -4,13 +4,14 @@ const string Usage = """
     EWLayout [ICAO ...] [options]   Open or update the layout. Without airports: the saved list
                                     ("EW airports.txt"); with them, they become the saved list.
     EWLayout --plan [ICAO ...]      Print the layout without opening anything.
-    EWLayout --stop                 Close every EW window (only windows EW started).
+    EWLayout --stop                 Close every EW airport window (only windows EW started),
+                                    once you have closed the EW main window yourself.
 
     Options:
       --mode Fill|Compact   Fill (default): the main window takes all spare width and the airport
                             windows tile the sides. Compact: fixed main width, windows as large as
                             their airport.
-      --no-main             Leave out the main window (closes it if running).
+      --no-main             Leave out the main window (a running one stays: close it yourself).
       --center              Also centre each airport on its reference point (.center).
       --no-plugin           Frame airport windows without the EuroWrapper plug-in.
       --status-line Shown|ChatOnly|Hidden
@@ -26,14 +27,13 @@ try
     using var cancel = new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancel.Cancel(); };
     var progress = new ConsoleProgress();
-    var runner = new LayoutRunner(new EuroScopeProcesses(), Monitors.WidestWorkArea);
     switch (command)
     {
         case Command.Help:
             Console.WriteLine(Usage);
             break;
         case Command.Stop:
-            await runner.StopAsync(settings, progress, cancel.Token);
+            await LayoutRunner.StopAsync(settings, progress, cancel.Token);
             break;
         case Command.Plan:
             PrintPlan(Planner.Plan(settings, airports, Monitors.WidestWorkArea()), settings.Mode);
@@ -43,7 +43,7 @@ try
             if (airports.Count > 0) list.Save(airports);
             else airports = list.Load() is { Count: > 0 } saved ? saved
                 : throw new LayoutException("""No airports given, and no saved list in "EW airports.txt".""");
-            await runner.ApplyAsync(settings, airports, progress, cancel.Token);
+            await new LayoutRunner(Monitors.WidestWorkArea).ApplyAsync(settings, airports, progress, cancel.Token);
             break;
     }
     return 0;

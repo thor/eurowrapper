@@ -144,14 +144,15 @@ public sealed class PendingChangesTests
         var p = PendingChanges.From(["ENGM", "ENBR"], Running, startMain: true);
         Assert.Equal(["ENBR"], p.Starts);
         Assert.Equal(["ENZV"], p.Closes);
-        Assert.False(p.MainChanges);
+        Assert.False(p.StartsMain);
         Assert.Equal("start ENBR; close ENZV", p.Describe());
     }
 
     [Fact]
-    public void MainWindowFollowsTheOption()
+    public void MainWindowStartsButIsNeverClosed()
     {
-        Assert.Equal("close main", PendingChanges.From(["ENGM", "ENZV"], Running, startMain: false).Describe());
+        // The user closes it: it can ask to save a session recording or settings.
+        Assert.Null(PendingChanges.From(["ENGM", "ENZV"], Running, startMain: false).Describe());
         Assert.Equal("start main", PendingChanges.From([], [], startMain: true).Describe());
         Assert.Null(PendingChanges.From(["ENGM", "ENZV"], Running, startMain: true).Describe());
     }

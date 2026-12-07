@@ -11,22 +11,17 @@ public sealed record EuroScopeInstance(string Name, int ProcessId)
     public bool IsMain => Name == MainName;
 }
 
-public interface IInstanceFinder
-{
-    /// <summary>The EuroScope processes EW started. Every other EuroScope is left alone.</summary>
-    IReadOnlyList<EuroScopeInstance> Find(LayoutSettings s);
-}
-
-public sealed class EuroScopeProcesses : IInstanceFinder
+public static class EuroScopeProcesses
 {
     // Only the start of the process environment changes; one start at a time.
     private static readonly Lock StartGate = new();
 
     /// <summary>
-    /// EW windows are recognised by command line: EuroScope.exe "&lt;profile folder&gt;\EW &lt;ICAO&gt;.prf",
-    /// and "EW main.prf" for the main window.
+    /// The EuroScope processes EW started; every other EuroScope is left alone. EW windows are
+    /// recognised by command line: EuroScope.exe "&lt;profile folder&gt;\EW &lt;ICAO&gt;.prf", and
+    /// "EW main.prf" for the main window.
     /// </summary>
-    public IReadOnlyList<EuroScopeInstance> Find(LayoutSettings s)
+    public static IReadOnlyList<EuroScopeInstance> Find(LayoutSettings s)
     {
         var pattern = new Regex("\"" + Regex.Escape(s.DataFolder) + @"\\EW ([A-Za-z0-9]+)\.prf""", RegexOptions.IgnoreCase);
         var exe = Path.GetFileName(s.EuroScope).Replace("'", "", StringComparison.Ordinal);
@@ -75,27 +70,22 @@ public sealed class EuroScopeProcesses : IInstanceFinder
         }
     }
 
-    /// <summary>Asks the windows to close; kills the processes still running after the timeout.</summary>
-    public static async Task StopAsync(IEnumerable<int> processIds, TimeSpan timeout, CancellationToken ct = default)
+    /// <summary>
+    /// Kills airport windows: everything they keep is generated again on the next Apply, so
+    /// EuroScope's questions on exit (save settings?) would only hold them open. Never the main
+    /// window, which can hold a session recording or settings the user wants.
+    /// </summary>
+    public static async Task KillAsync(IEnumerable<int> processIds, CancellationToken ct = default)
     {
         var processes = processIds.Select(TryGetProcess).OfType<Process>().ToList();
         try
         {
             foreach (var p in processes)
-                if (EuroScopeWindow.Find(p.Id) is var h and not 0) EuroScopeWindow.Close(h);
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            deadline.CancelAfter(timeout);
-            foreach (var p in processes)
             {
-                try
-                {
-                    await p.WaitForExitAsync(deadline.Token);
-                }
-                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-                {
-                    try { p.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-                }
+                try { p.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             }
+            // Until they are gone, the plug-in DLL stays locked and they still show as running.
+            foreach (var p in processes) await p.WaitForExitAsync(ct);
         }
         finally
         {

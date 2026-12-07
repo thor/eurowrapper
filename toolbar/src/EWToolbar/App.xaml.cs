@@ -23,8 +23,7 @@ public partial class App : Application
                 return;
             }
             var known = SectorFile.Airports(Planner.SectorPath(settings)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var instances = new EuroScopeProcesses();
-            model = new ToolbarViewModel(settings, new LayoutRunner(instances, Monitors.WidestWorkArea), instances, new MessageBoxConfirm(), known);
+            model = new ToolbarViewModel(settings, new LayoutRunner(Monitors.WidestWorkArea), Confirm, known);
         }
         catch (Exception ex) when (ex is LayoutException or IOException or UnauthorizedAccessException)
         {
@@ -70,10 +69,7 @@ public partial class App : Application
         : args.Length == 0 ? null
         : throw new LayoutException("Usage: EWToolbar.exe [--settings <file>]");
 
-    private sealed class MessageBoxConfirm : IConfirm
-    {
-        public bool Ask(string question, bool warning) =>
-            MessageBox.Show(Current.MainWindow, question, "EW toolbar", MessageBoxButton.OKCancel,
-                warning ? MessageBoxImage.Warning : MessageBoxImage.Question) == MessageBoxResult.OK;
-    }
+    private static bool Confirm(string question, bool warning) =>
+        MessageBox.Show(Current.MainWindow, question, "EW toolbar", MessageBoxButton.OKCancel,
+            warning ? MessageBoxImage.Warning : MessageBoxImage.Question) == MessageBoxResult.OK;
 }
