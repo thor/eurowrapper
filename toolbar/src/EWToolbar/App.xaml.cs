@@ -17,7 +17,11 @@ public partial class App : Application
         ToolbarViewModel model;
         try
         {
-            var settings = LayoutSettings.Load(SettingsFile(e.Args));
+            if (LoadSettings(SettingsFile(e.Args)) is not { } settings)
+            {
+                Shutdown(0);
+                return;
+            }
             var known = SectorFile.Airports(Planner.SectorPath(settings)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var instances = new EuroScopeProcesses();
             model = new ToolbarViewModel(settings, new LayoutRunner(instances, Monitors.WidestWorkArea), instances, new MessageBoxConfirm(), known);
@@ -29,6 +33,36 @@ public partial class App : Application
             return;
         }
         new ToolbarWindow(model).Show();
+    }
+
+    /// <summary>The settings; on the first run, once the user has chosen a profile, which is saved. Null if they cancel.</summary>
+    private static LayoutSettings? LoadSettings(string? file)
+    {
+        while (true)
+        {
+            try
+            {
+                return LayoutSettings.Load(file);
+            }
+            catch (NoProfileException missing)
+            {
+                var dialog = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "EuroWrapper: choose the EuroScope profile its windows start from",
+                    Filter = "EuroScope profiles (*.prf)|*.prf",
+                    InitialDirectory = Directory.Exists(LayoutSettings.EuroScopeData) ? LayoutSettings.EuroScopeData : null,
+                };
+                if (dialog.ShowDialog() != true) return null;
+                try
+                {
+                    LayoutSettings.SaveProfile(missing.SettingsFile, dialog.FileName);
+                }
+                catch (LayoutException ex)
+                {
+                    MessageBox.Show(ex.Message, "EW toolbar", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+        }
     }
 
     private static string? SettingsFile(string[] args) =>

@@ -70,6 +70,60 @@ public sealed class StateTests : IDisposable
         Assert.Equal(StatusLine.Shown, new LayoutSettings().AirportStatusLine);
     }
 
+    [Fact]
+    public void OtherFilesComeFromTheProfile()
+    {
+        File.WriteAllText(_box.File("EW settings.json"), $$"""{ "Profile": {{System.Text.Json.JsonSerializer.Serialize(_box.File("Ground.prf"))}} }""");
+        var s = LayoutSettings.Load(_box.File("EW settings.json"));
+        // Ground.prf's first fast key opens \ASR\Old.asr.
+        Assert.Equal((_box.File("Ground.prf"), _box.File(@"ASR\Old.asr"), _box.File(@"ASR\Old.asr")), (s.SectorProfile, s.MainAsr, s.Asr));
+    }
+
+    [Fact]
+    public void NoProfileUntilOneIsChosen()
+    {
+        var file = _box.File("EW settings.json");
+        Assert.Equal(file, Assert.Throws<NoProfileException>(() => LayoutSettings.Load(file)).SettingsFile);
+
+        LayoutSettings.SaveProfile(file, _box.File("Ground.prf"));
+        Assert.Equal(_box.File("Ground.prf"), LayoutSettings.Load(file).Profile);
+    }
+
+    [Fact]
+    public void SavingTheProfileKeepsTheRestOfTheFile()
+    {
+        var file = _box.File("EW settings.json");
+        File.WriteAllText(file, """
+            // My settings { not this brace }
+            { "Mode": "Compact" /* and this */ }
+            """, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+        LayoutSettings.SaveProfile(file, _box.File("Ground.prf"));
+
+        Assert.Contains("// My settings { not this brace }", File.ReadAllText(file), StringComparison.Ordinal);
+        Assert.Contains("/* and this */", File.ReadAllText(file), StringComparison.Ordinal);
+        var s = LayoutSettings.Load(file);
+        Assert.Equal((_box.File("Ground.prf"), LayoutMode.Compact), (s.Profile, s.Mode));
+    }
+
+    [Fact]
+    public void ProfileInAppDataIsSavedPortably()
+    {
+        var file = _box.File("EW settings.json");
+        LayoutSettings.SaveProfile(file, Path.Combine(LayoutSettings.EuroScopeData, "Mine.prf"));
+        Assert.Contains(@"""%APPDATA%\\EuroScope\\Mine.prf""", File.ReadAllText(file), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnEWFileIsNoProfile()
+    {
+        var file = _box.File("EW settings.json");
+        Assert.Throws<LayoutException>(() => LayoutSettings.SaveProfile(file, _box.File("EW ENGM.prf")));
+        Assert.False(File.Exists(file));
+        File.WriteAllText(file, """{ "Profile": "EW main.prf" }""");
+        Assert.Throws<LayoutException>(() => LayoutSettings.Load(file));
+    }
+
     [Theory]
     [InlineData("""{ "Profil": "x" }""")]
     [InlineData("""{ "MainWidthFraction": 0.95 }""")]

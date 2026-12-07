@@ -249,7 +249,16 @@ public sealed class RealProfileTests
     [Fact]
     public void GeneratesFromTheUsersProfile()
     {
-        var real = new LayoutSettings();
+        LayoutSettings real;
+        try
+        {
+            real = LayoutSettings.Load();
+        }
+        catch (Exception ex) when (ex is LayoutException or IOException)
+        {
+            Assert.Skip($"Needs the user's EuroScope profile: {ex.Message}");
+            return;
+        }
         Assert.SkipUnless(File.Exists(real.Profile) && File.Exists(real.Asr) && File.Exists(real.SectorProfile), "Needs the user's EuroScope profile.");
         using var box = new Sandbox();
         string Copy(string path)

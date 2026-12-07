@@ -9,7 +9,7 @@ namespace EWLayout.Core;
 /// </summary>
 public static partial class ProfileFiles
 {
-    private const string Prefix = "EW";
+    internal const string Prefix = "EW";
 
     /// <summary>
     /// Writes "EW &lt;ICAO&gt;.prf" and "EW\EW &lt;ICAO&gt; GROUND.asr" for each planned airport: a copy

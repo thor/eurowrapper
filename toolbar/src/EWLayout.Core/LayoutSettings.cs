@@ -22,8 +22,8 @@ public enum StatusLine
 }
 
 /// <summary>
-/// Everything a layout depends on. The defaults are the user's Norwegian (ENOR) setup; "EW
-/// settings.json" in the EuroScope profile folder overrides any of them.
+/// Everything a layout depends on. "EW settings.json" in the EuroScope profile folder overrides any
+/// default. Only <see cref="Profile"/> has none: <see cref="Load"/> works out the other files from it.
 /// </summary>
 public sealed record LayoutSettings
 {
@@ -32,15 +32,16 @@ public sealed record LayoutSettings
 
     public static string DefaultFile { get; } = System.IO.Path.Combine(EuroScopeData, "EW settings.json");
 
-    /// <summary>The profile airport windows start from. Its folder holds every generated file.</summary>
-    public string Profile { get; init; } = System.IO.Path.Combine(EuroScopeData, "Thor ENOR GND.prf");
-    /// <summary>The profile whose sector file the airports are measured with.</summary>
-    public string SectorProfile { get; init; } = System.IO.Path.Combine(EuroScopeData, "Norway NC.prf");
-    /// <summary>The ASR airport windows start from.</summary>
-    public string Asr { get; init; } = System.IO.Path.Combine(EuroScopeData, @"ENOR\ASR\Norway GROUND.asr");
+    /// <summary>The profile airport windows start from. Its folder holds every generated file. Required.</summary>
+    public string Profile { get; init; } = "";
+    /// <summary>The profile whose sector file the airports are measured with. Default: <see cref="Profile"/>.</summary>
+    public string SectorProfile { get; init; } = "";
+    /// <summary>The ASR airport windows start from. Default: <see cref="MainAsr"/>.</summary>
+    public string Asr { get; init; } = "";
     /// <summary>The main window's profile; null means <see cref="Profile"/>. It is started as "EW main.prf", a copy opening <see cref="MainAsr"/>.</summary>
     public string? MainProfile { get; init; }
-    public string MainAsr { get; init; } = System.IO.Path.Combine(EuroScopeData, @"ENOR\ASR\Norway RADAR.asr");
+    /// <summary>The main window's ASR. Default: the ASR on the main profile's first fast key, else the one it opened last.</summary>
+    public string MainAsr { get; init; } = "";
     public bool NoMain { get; init; }
     /// <summary>Also send ".center ICAO", framing each airport symmetrically around its reference point.</summary>
     public bool CenterCommand { get; init; }
@@ -138,7 +139,10 @@ public sealed record LayoutSettings
         Converters = { new JsonStringEnumConverter() },
     };
 
-    /// <summary>The defaults, overridden by <paramref name="path"/> when it exists. Paths may use %VARIABLES%.</summary>
+    /// <summary>
+    /// The defaults, overridden by <paramref name="path"/> when it exists. Paths may use %VARIABLES%.
+    /// Throws <see cref="NoProfileException"/> when no <see cref="Profile"/> is set.
+    /// </summary>
     public static LayoutSettings Load(string? path = null)
     {
         path ??= DefaultFile;
@@ -151,20 +155,83 @@ public sealed record LayoutSettings
         {
             throw new LayoutException($"{path}: {ex.Message}");
         }
-        settings = settings with
+        if (settings.MainWidthFraction is < 0.1 or > 0.9)
+            throw new LayoutException($"{path}: MainWidthFraction must be between 0.1 and 0.9.");
+        if (string.IsNullOrEmpty(settings.Profile)) throw new NoProfileException(path);
+        var profile = Expand(settings.Profile);
+        CheckProfile(profile);
+        var mainProfile = string.IsNullOrEmpty(settings.MainProfile) ? null : Expand(settings.MainProfile);
+        var mainAsr = string.IsNullOrEmpty(settings.MainAsr) ? LastAsr(mainProfile ?? profile, path) : Expand(settings.MainAsr);
+        return settings with
         {
-            Profile = Expand(settings.Profile),
-            SectorProfile = Expand(settings.SectorProfile),
-            Asr = Expand(settings.Asr),
-            MainProfile = settings.MainProfile is null ? null : Expand(settings.MainProfile),
-            MainAsr = Expand(settings.MainAsr),
+            Profile = profile,
+            SectorProfile = string.IsNullOrEmpty(settings.SectorProfile) ? profile : Expand(settings.SectorProfile),
+            Asr = string.IsNullOrEmpty(settings.Asr) ? mainAsr : Expand(settings.Asr),
+            MainProfile = mainProfile,
+            MainAsr = mainAsr,
             EuroScope = Expand(settings.EuroScope),
             PluginPath = Expand(settings.PluginPath),
         };
-        if (settings.MainWidthFraction is < 0.1 or > 0.9)
-            throw new LayoutException($"{path}: MainWidthFraction must be between 0.1 and 0.9.");
-        return settings;
+    }
+
+    /// <summary>
+    /// Sets <see cref="Profile"/> in the settings file at <paramref name="path"/>, creating the file if
+    /// it doesn't exist. An existing file keeps its text and comments: the setting goes in after its "{".
+    /// </summary>
+    public static void SaveProfile(string path, string profile)
+    {
+        CheckProfile(profile);
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + System.IO.Path.DirectorySeparatorChar;
+        if (profile.StartsWith(appData, StringComparison.OrdinalIgnoreCase))
+            profile = System.IO.Path.Combine("%APPDATA%", profile[appData.Length..]);
+        var entry = $"\"Profile\": {JsonSerializer.Serialize(profile)}";
+        if (!File.Exists(path))
+        {
+            File.WriteAllText(path, $"{{\n  {entry}\n}}\n");
+            return;
+        }
+        var bytes = File.ReadAllBytes(path);
+        var bom = bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? 3 : 0;
+        var reader = new Utf8JsonReader(bytes.AsSpan(bom), new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        try
+        {
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                throw new LayoutException($"{path}: expected a JSON object.");
+        }
+        catch (JsonException ex)
+        {
+            throw new LayoutException($"{path}: {ex.Message}");
+        }
+        var at = bom + (int)reader.TokenStartIndex + 1;
+        File.WriteAllBytes(path, [.. bytes[..at], .. System.Text.Encoding.UTF8.GetBytes($"\n  {entry},"), .. bytes[at..]]);
+    }
+
+    // EuroWrapper rewrites every EW file on Apply, so one can't be the profile it starts from.
+    private static void CheckProfile(string profile)
+    {
+        if (System.IO.Path.GetFileName(profile).StartsWith(ProfileFiles.Prefix + " ", StringComparison.OrdinalIgnoreCase))
+            throw new LayoutException($"{System.IO.Path.GetFileName(profile)} is one of EuroWrapper's own files; choose one of your own profiles.");
+    }
+
+    private static readonly string[] AsrKeys = ["ASRFastKeys\t1\t", "RecentFiles\tRecent1\t"];
+
+    /// <summary>The ASR on the profile's first fast key, else the one it opened last.</summary>
+    private static string LastAsr(string profile, string settingsFile)
+    {
+        var lines = Latin1.ReadAllLines(profile);
+        var rel = AsrKeys
+            .Select(key => lines.FirstOrDefault(l => l.StartsWith(key, StringComparison.OrdinalIgnoreCase))?[key.Length..])
+            .FirstOrDefault(r => !string.IsNullOrWhiteSpace(r))
+            ?? throw new LayoutException($"{System.IO.Path.GetFileName(profile)} has opened no ASR yet: open one in EuroScope with it, or set MainAsr in {settingsFile}.");
+        return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(profile)!, rel.TrimStart('\\'));
     }
 
     private static string Expand(string path) => System.IO.Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
+}
+
+/// <summary>No <see cref="LayoutSettings.Profile"/> is set: the user hasn't chosen one yet.</summary>
+public sealed class NoProfileException(string settingsFile) : LayoutException(
+    $"Choose the EuroScope profile EuroWrapper starts its windows from: open EWToolbar.exe, or set \"Profile\" in {settingsFile}.")
+{
+    public string SettingsFile { get; } = settingsFile;
 }

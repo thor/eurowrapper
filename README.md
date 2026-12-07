@@ -44,18 +44,16 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
 
    The patcher only changes the original 3.2.3.2 file, or one it patched itself. The first time it patches, it keeps the original as `EuroScope.exe.orig`.
 
-4. **Tell EuroWrapper your setup.** Create `EW settings.json` in your EuroScope profile folder (`%APPDATA%\EuroScope`) and name the profile and ASRs you control with:
+4. **Choose your profile.** The first time you open `EWToolbar.exe`, it asks for the EuroScope profile its windows start from, and saves your choice in `EW settings.json` in your EuroScope profile folder. EuroWrapper takes the rest from that profile: its sector file, and for the main window the ASR on its first fast key (or the one it opened last). Airport windows start from the same ASR, unless an airport has its own `<ICAO> GROUND.asr` beside it. To start them from a ground ASR instead, set `Asr` (see [Configuration](#configuration)):
 
    ```json
    {
      "Profile": "%APPDATA%\\EuroScope\\My GND.prf",
-     "SectorProfile": "%APPDATA%\\EuroScope\\My RADAR.prf",
-     "Asr": "%APPDATA%\\EuroScope\\ASR\\Ground.asr",
-     "MainAsr": "%APPDATA%\\EuroScope\\ASR\\Radar.asr"
+     "Asr": "%APPDATA%\\EuroScope\\ASR\\Ground.asr"
    }
    ```
 
-   `Profile` is the profile airport windows start from, `SectorProfile` the one whose sector file holds your airports, and `Asr` and `MainAsr` the ASRs of the airport windows and the main window. If EuroScope isn't in `C:\Program Files (x86)\EuroScope`, add `"EuroScope"` with the path to its `EuroScope.exe`. [Configuration](#configuration) lists every setting.
+   If EuroScope isn't in `C:\Program Files (x86)\EuroScope`, add `"EuroScope"` with the path to its `EuroScope.exe`.
 
 ## Everyday use
 
@@ -121,7 +119,7 @@ Options: `--mode Fill|Compact`, `--no-main`, `--center`, `--no-plugin`, `--statu
 
 ## Configuration
 
-EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDATA%\EuroScope`) if it exists. Set only what you want to change; everything else keeps its default. Paths may use variables such as `%APPDATA%`. Both the toolbar and `EWLayout.exe` accept `--settings <file>` to read another file instead.
+EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDATA%\EuroScope`). The toolbar creates it with your `Profile` on the first run; add only what you want to change, and everything else keeps its default. Paths may use variables such as `%APPDATA%`. Both the toolbar and `EWLayout.exe` accept `--settings <file>` to read another file instead.
 
 ```json
 {
@@ -133,10 +131,10 @@ EuroWrapper reads `EW settings.json` from your EuroScope profile folder (`%APPDA
 
 | Setting | What it changes |
 |---|---|
-| `Profile` | The EuroScope profile airport windows start from. Its folder gets every generated file. |
-| `SectorProfile` | The profile whose sector file EuroWrapper measures airports with. |
-| `Asr` | The ASR airport windows start from. An airport with its own `<ICAO> GROUND.asr` (or `<ICAO> GND.asr`) in the same folder starts from that one instead, with its display type, plug-in settings and visible items. EuroWrapper sets its frame, keeps it north-up and uses the profile's sector file. |
-| `MainProfile`, `MainAsr` | The profile and ASR of the main window. `MainProfile` defaults to `Profile`. |
+| `Profile` | The EuroScope profile airport windows start from. Its folder gets every generated file. The only required setting. |
+| `SectorProfile` | The profile whose sector file EuroWrapper measures airports with. Default: `Profile`. |
+| `Asr` | The ASR airport windows start from. Default: `MainAsr`. An airport with its own `<ICAO> GROUND.asr` (or `<ICAO> GND.asr`) in the same folder starts from that one instead, with its display type, plug-in settings and visible items. EuroWrapper sets its frame, keeps it north-up and uses the profile's sector file. |
+| `MainProfile`, `MainAsr` | The profile and ASR of the main window. `MainProfile` defaults to `Profile`, and `MainAsr` to the ASR on the main profile's first fast key, or else the one it opened last. |
 | `Mode` | `Fill` or `Compact`: how the screen is shared. |
 | `NoMain` | `true` leaves out the main window. |
 | `MarginMeters` | Extra space around each airport. |

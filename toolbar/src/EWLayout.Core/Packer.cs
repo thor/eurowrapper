@@ -190,4 +190,4 @@ public static class Packer
 }
 
 /// <summary>A problem the user can fix: a missing airport, a layout that doesn't fit, a bad setting.</summary>
-public sealed class LayoutException(string message) : Exception(message);
+public class LayoutException(string message) : Exception(message);
