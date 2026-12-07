@@ -126,6 +126,10 @@
 
         <Button x:Name="ApplyButton" Margin="0,20,0,0" MinWidth="120" HorizontalAlignment="Right"
                 Style="{DynamicResource AccentButtonStyle}" Click="Apply_Click">
+            <Button.Resources>
+                <!-- Fluent's disabled accent text is near black on a dark grey fill in the dark theme. -->
+                <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="{DynamicResource TextFillColorSecondary}" />
+            </Button.Resources>
             <StackPanel Orientation="Horizontal">
                 <Image x:Name="ShieldImage" Width="16" Height="16" Margin="0,0,8,0" />
                 <TextBlock x:Name="ApplyText" Text="Apply" />
