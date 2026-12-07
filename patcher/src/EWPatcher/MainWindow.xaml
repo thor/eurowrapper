@@ -99,7 +99,16 @@
                     <StackPanel>
                         <TextBlock Text="Globe-correct map (stereographic)" />
                         <TextBlock Style="{StaticResource Secondary}" FontSize="12"
-                                   Text="Headings and shapes true everywhere on the map, not just near its centre. Every EuroScope window draws this way, with or without EuroWrapper." />
+                                   Text="Headings and shapes true everywhere on the map, not just near its centre, which moves to the middle of the window when you let go of a drag. Every EuroScope window draws this way, with or without EuroWrapper." />
+                    </StackPanel>
+                </CheckBox>
+                <Separator Margin="0" />
+                <CheckBox x:Name="FollowDragCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed"
+                          IsEnabled="{Binding IsChecked, ElementName=StereographicCheck}">
+                    <StackPanel>
+                        <TextBlock Text="Centre follows while dragging" />
+                        <TextBlock Style="{StaticResource Secondary}" FontSize="12"
+                                   Text="With a globe-correct map, the centre also moves while you drag, about ten times a second, so the map turns north-up as it goes. Each step takes a moment, so the drag is less smooth." />
                     </StackPanel>
                 </CheckBox>
                 <Separator Margin="0" />

@@ -12,14 +12,67 @@
 ;
 ; Position independent: data and EuroScope's globals are reached from a `call`/`pop` base.
 ; The x87 does the trigonometry (fsincos, fpatan), so nothing is imported.
+;
+; When a drag of the map ends, the centre moves to the view's centre (docs/EuroScope.md, "The
+; centre follows a drag"): followRelease runs .dcenter's sequence before the release's redraw.
 
 .686
+.xmm
 .model flat
 option casemap:none
 
-CAVE_VA    equ 78D400h  ; .esrsz + 0x400 at the preferred image base
+CAVE_VA    equ 78D800h  ; .esrsz + 0x800 at the preferred image base
 REF_LON_VA equ 5BF8B0h  ; double, written by CEuroScopeCoord::UseAsReference (.dcenter)
 REF_LAT_VA equ 5BF8B8h
+
+; What .dcenter (CEuroScopeDlg::_CompileDisplayCenterCommand, 0x44CC00) calls, in its order.
+SCREENS_VA          equ 5C3EA8h  ; the radar screens' list, `this` of the three screen loops
+SECTOR_VA           equ 5C79F4h  ; pointer to the active sector file
+SAVE_AREAS_VA       equ 467E90h  ; each screen keeps its display area's corners as positions
+USE_AS_REFERENCE_VA equ 440E70h
+REBUILD_SECTORS_VA  equ 422820h  ; CAirspaceSectors::RebuildChxElements, sector + 0x34C
+REBUILD_RADAR_VA    equ 4C3EC0h  ; CSectorFileRadarSection::RebuildChxElements, sector + 0x3BC
+AFTER_RECENTRE_VA   equ 467710h  ; (0)
+RESTORE_AREAS_VA    equ 466630h  ; each screen's corners projected again and set as its area
+LOAD_FROM_SCREEN_VA equ 440940h  ; LoadFromScreenCoord: fromPlane below, through the patched jump
+
+; CChxView: display area (x0, y0, x1, y1 in the plane, fitted to the window); SetDisplayArea(const
+; CChxRect&) is its vtable slot 2, as 0x466650 calls it.
+VIEW_AREA           equ 70h
+SET_DISPLAY_AREA    equ 8
+; The drag's mouse move (0x4426A0, frame in EBP) after it has shifted the bitmap: EDI = dx, ESI = dy
+; from the anchor. followDrag replaces its `jmp` to the common exit.
+MOVE_DONE_VA        equ 443329h
+MOVE_HANDLER        equ -0ACh    ; [ebp+..] the drag handler
+MOVE_VIEW           equ -0A4h    ; [ebp+..] the CChxView
+MOVE_CURSOR         equ -0BCh    ; [ebp+..] the cursor in client pixels, POINT
+; The drag handler: the plane point under the cursor at the drag's start, and that pixel.
+ANCHOR_PLANE        equ 10h
+ANCHOR_PIXEL        equ 20h
+VIEW_FROM_PIXEL     equ 208h     ; CChxView: the pixel -> plane transformation (CChxTrans)
+CONVERT_COORD_IAT   equ 55F110h  ; CChxTrans::ConvertCoord(CChxCoord&) const
+; When the drag last re-centred: low dword of the interrupt time, in the last dword of .data's last
+; page. The loader maps that page whole, writable and zeroed, but .data's VirtualSize ends at
+; 0x5CFE20 (0x5CFE24 with HideableStatusLine's mode dword), so nothing else uses it; this section
+; is read-only, and a patch can't share HideableStatusLine's VirtualSize site to claim it.
+LAST_RECENTRE_VA    equ 5CFFFCh
+INTERRUPT_TIME      equ 7FFE0008h ; KUSER_SHARED_DATA.InterruptTime, 100 ns, at a fixed address
+FOLLOW_INTERVAL     equ 1000000  ; 100 ms
+FOLLOW_MIN_PX       equ 16       ; no re-centre for a nudge
+
+; The release of a drag (0x443EE0, pan state), before SetMainBitmapOffset(area, 0, 0) and Refresh,
+; which only invalidate: ESI = the CChxView. followRelease replaces `movups xmm0, [esi+70h]`, `push 0`.
+RELEASE_BACK_VA     equ 4442B7h
+
+; `call`/`jmp` rel32 to EuroScope's code: the section keeps its distance from .text at any base.
+CALLVA macro target
+    db 0E8h
+    dd (target - CAVE_VA) - ($ - caveStart) - 4
+endm
+JMPVA macro target
+    db 0E9h
+    dd (target - CAVE_VA) - ($ - caveStart) - 4
+endm
 
 ; CEuroScopeCoord { double lon @0; double lat @8; bool valid @16 }; CChxCoord { double x @0, y @8 }
 LON   equ 0
@@ -28,7 +81,7 @@ VALID equ 16
 X     equ 0
 Y     equ 8
 
-public toPlane, fromPlane
+public toPlane, fromPlane, followDrag, followRelease
 
 .code
 caveStart:
@@ -215,5 +268,121 @@ kMinimumDenominator dq 3F8F1D1CDFB8FA40h  ; 1 + cos(170 deg)
 kFullCircle         dq 4076800000000000h  ; 360
 kMinusHalfCircle    dq 0C066800000000000h ; -180
 kTiny               dq 3D719799812DEA11h  ; 1e-12
+kHalf               dq 3FE0000000000000h  ; 0.5
+
+; Entered by `jmp` from the drag's mouse move once the bitmap is shifted. At most every
+; FOLLOW_INTERVAL, counted from the end of the last re-centre, the centre moves to the view's
+; centre and the drag is anchored again on the cursor, as the wheel zoom does mid-drag (0x44354A).
+followDrag:
+    mov   eax, edi
+    imul  eax, eax
+    mov   ecx, esi
+    imul  ecx, ecx
+    add   eax, ecx
+    cmp   eax, FOLLOW_MIN_PX * FOLLOW_MIN_PX
+    jb    followDragDone
+    push  ebx                           ; the mouse move never saved it
+    call  dragBase
+dragBase:
+    pop   ebx
+    sub   ebx, dragBase - caveStart
+    mov   eax, dword ptr ds:[INTERRUPT_TIME]
+    sub   eax, [ebx + (LAST_RECENTRE_VA - CAVE_VA)]
+    cmp   eax, FOLLOW_INTERVAL
+    jb    dragKeep
+    mov   esi, [ebp+MOVE_VIEW]
+    call  recentre
+    mov   edi, [ebp+MOVE_HANDLER]
+    mov   eax, [ebp+MOVE_CURSOR]
+    mov   [edi+ANCHOR_PIXEL], eax
+    fild  dword ptr [ebp+MOVE_CURSOR]
+    fstp  qword ptr [edi+ANCHOR_PLANE]
+    mov   eax, [ebp+MOVE_CURSOR+4]
+    mov   [edi+ANCHOR_PIXEL+4], eax
+    fild  dword ptr [ebp+MOVE_CURSOR+4]
+    fstp  qword ptr [edi+ANCHOR_PLANE+8]
+    lea   eax, [edi+ANCHOR_PLANE]
+    push  eax
+    lea   ecx, [esi+VIEW_FROM_PIXEL]
+    call  dword ptr [ebx + (CONVERT_COORD_IAT - CAVE_VA)]
+    mov   eax, dword ptr ds:[INTERRUPT_TIME]
+    mov   [ebx + (LAST_RECENTRE_VA - CAVE_VA)], eax
+dragKeep:
+    pop   ebx
+followDragDone:
+    JMPVA MOVE_DONE_VA
+
+; Entered by `jmp` from the release of a drag of the map, before its own redraw; redoes the two
+; instructions it replaces, after which SetMainBitmapOffset and Refresh paint the result once.
+followRelease:
+    push  ebx
+    call  releaseBase
+releaseBase:
+    pop   ebx
+    sub   ebx, releaseBase - caveStart
+    call  recentre
+    pop   ebx
+    movups xmm0, xmmword ptr [esi+VIEW_AREA]
+    push  0
+    JMPVA RELEASE_BACK_VA
+
+; The centre moves to the centre of the view in ESI with .dcenter's sequence, then the view gets
+; its own area back, centred on the new centre: .dcenter's corner round trip would grow it, since
+; under the new centre north tilts and the box around the tilted corners is widened again to the
+; window's shape. Only invalidates; nothing is drawn here. EBX = caveStart; keeps EBX, ESI, EDI,
+; as EuroScope's __thiscall functions do. Nothing to re-project without a sector file.
+recentre:
+    mov   eax, [ebx + (SECTOR_VA - CAVE_VA)]
+    test  eax, eax
+    jz    recentreDone
+    sub   esp, 72                       ; [esp] CEuroScopeCoord (24 bytes), [esp+24] CChxCoord,
+                                        ; [esp+40] CChxRect: the area, centred on (0, 0)
+    fld   qword ptr [esi+VIEW_AREA]
+    fadd  qword ptr [esi+VIEW_AREA+16]
+    fmul  qword ptr [ebx + (kHalf - caveStart)]
+    fstp  qword ptr [esp+24]
+    fld   qword ptr [esi+VIEW_AREA+8]
+    fadd  qword ptr [esi+VIEW_AREA+24]
+    fmul  qword ptr [ebx + (kHalf - caveStart)]
+    fstp  qword ptr [esp+32]
+    fld   qword ptr [esi+VIEW_AREA+16]
+    fsub  qword ptr [esi+VIEW_AREA]
+    fmul  qword ptr [ebx + (kHalf - caveStart)]
+    fst   qword ptr [esp+56]
+    fchs
+    fstp  qword ptr [esp+40]
+    fld   qword ptr [esi+VIEW_AREA+24]
+    fsub  qword ptr [esi+VIEW_AREA+8]
+    fmul  qword ptr [ebx + (kHalf - caveStart)]
+    fst   qword ptr [esp+64]
+    fchs
+    fstp  qword ptr [esp+48]
+    lea   eax, [esp+24]
+    push  eax
+    lea   ecx, [esp+4]
+    CALLVA LOAD_FROM_SCREEN_VA
+    lea   ecx, [ebx + (SCREENS_VA - CAVE_VA)]
+    CALLVA SAVE_AREAS_VA
+    mov   ecx, esp
+    CALLVA USE_AS_REFERENCE_VA
+    mov   ecx, [ebx + (SECTOR_VA - CAVE_VA)]
+    add   ecx, 34Ch
+    CALLVA REBUILD_SECTORS_VA
+    mov   ecx, [ebx + (SECTOR_VA - CAVE_VA)]
+    add   ecx, 3BCh
+    CALLVA REBUILD_RADAR_VA
+    push  0
+    lea   ecx, [ebx + (SCREENS_VA - CAVE_VA)]
+    CALLVA AFTER_RECENTRE_VA
+    lea   ecx, [ebx + (SCREENS_VA - CAVE_VA)]
+    CALLVA RESTORE_AREAS_VA
+    lea   eax, [esp+40]
+    push  eax
+    mov   ecx, esi
+    mov   eax, [esi]
+    call  dword ptr [eax+SET_DISPLAY_AREA]
+    add   esp, 72
+recentreDone:
+    ret
 
 end

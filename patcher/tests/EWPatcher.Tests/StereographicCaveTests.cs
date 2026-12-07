@@ -36,6 +36,38 @@ public class StereographicCaveTests
         Assert.True(process.ExitCode == 0, $"{await output}{await errors}");
     }
 
+    [Fact]
+    public void HooksJumpToTheirCaves()
+    {
+        var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic | Patches.FollowDrag);
+        // toPlane, fromPlane, followRelease in caves/Stereographic.asm, and followDrag from FollowDrag.
+        foreach (var (offset, cave) in new[] { (0x3FB00, 0x800), (0x3FD40, 0x8B0), (0x436B1, 0xA60), (0x41FE7, 0x9D8) })
+        {
+            Assert.Equal(0xE9, bytes[offset]);
+            Assert.Equal(PatchSection.Va + cave, offset + Patch.TextFileToVa + 5 + BitConverter.ToInt32(bytes, offset + 1));
+        }
+    }
+
+    [Fact]
+    public void WithoutFollowDragTheDragIsUntouched()
+    {
+        var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic);
+        Assert.Equal(Convert.FromHexString("E93D070000"), bytes.AsSpan(0x41FE7, 5).ToArray());
+    }
+
+    [Fact]
+    public void FollowingCavesBranchToEuroScopeWhereItIsAtAnyBase()
+    {
+        // rel32 from .esrsz to .text: back into the mouse move and the release, then .dcenter's sequence.
+        var code = StereographicPatch.Patch.SectionCode;
+        foreach (var (at, target) in new[]
+                 {
+                     (0x25B, 0x443329), (0x279, 0x4442B7), (0x2F0, 0x440940), (0x2FB, 0x467E90), (0x302, 0x440E70),
+                     (0x313, 0x422820), (0x324, 0x4C3EC0), (0x331, 0x467710), (0x33C, 0x466630),
+                 })
+            Assert.Equal(target, PatchSection.Va + 0x800 + at + 5 + BitConverter.ToInt32(code, at + 1));
+    }
+
     private static string? PluginTests()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)

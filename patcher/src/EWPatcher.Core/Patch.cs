@@ -19,7 +19,12 @@ public enum Patches
     /// window (<see cref="LoadingNotificationPatch"/>).
     /// </summary>
     LoadingNotification = 8,
-    All = Borderless | Stereographic | HideableStatusLine | LoadingNotification,
+    /// <summary>
+    /// The stereographic centre follows the view while the map is dragged, not just on release
+    /// (<see cref="FollowDragPatch"/>); needs <see cref="Stereographic"/>.
+    /// </summary>
+    FollowDrag = 16,
+    All = Borderless | Stereographic | HideableStatusLine | LoadingNotification | FollowDrag,
 }
 
 /// <summary>Bytes at a file offset in EuroScope.exe 3.2.3.2, as the original has them and as a patch writes them.</summary>

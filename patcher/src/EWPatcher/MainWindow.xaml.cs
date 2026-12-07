@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         (BorderlessCheck.IsChecked == true ? Patches.Borderless : Patches.None)
         | (BorderlessCheck.IsChecked == true && StatusLineCheck.IsChecked == true ? Patches.HideableStatusLine : Patches.None)
         | (StereographicCheck.IsChecked == true ? Patches.Stereographic : Patches.None)
+        | (StereographicCheck.IsChecked == true && FollowDragCheck.IsChecked == true ? Patches.FollowDrag : Patches.None)
         | (LoadingCheck.IsChecked == true ? Patches.LoadingNotification : Patches.None);
 
     private void Refresh()
@@ -65,6 +66,7 @@ public partial class MainWindow : Window
             BorderlessCheck.IsChecked = shown.HasFlag(Patches.Borderless);
             StatusLineCheck.IsChecked = shown.HasFlag(Patches.HideableStatusLine);
             StereographicCheck.IsChecked = shown.HasFlag(Patches.Stereographic);
+            FollowDragCheck.IsChecked = shown.HasFlag(Patches.FollowDrag);
             LoadingCheck.IsChecked = shown.HasFlag(Patches.LoadingNotification);
         }
         ShowState();
@@ -177,6 +179,7 @@ public partial class MainWindow : Window
         patches.HasFlag(Patches.Borderless) ? "borderless window" : null,
         patches.HasFlag(Patches.HideableStatusLine) ? "hideable status line" : null,
         patches.HasFlag(Patches.Stereographic) ? "globe-correct map" : null,
+        patches.HasFlag(Patches.FollowDrag) ? "centre follows while dragging" : null,
         patches.HasFlag(Patches.LoadingNotification) ? "loading notification" : null,
     }.OfType<string>());
 
