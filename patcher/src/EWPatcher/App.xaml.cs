@@ -21,7 +21,7 @@ public partial class App : Application
             return;
         }
         MessageBox.Show("Usage: EWPatcher.exe [--apply None|<patch>,<patch>... [--path <EuroScope.exe>]]\n\n"
-            + "Patches: Borderless, Stereographic, HideableStatusLine (needs Borderless).",
+            + "Patches: Borderless, Stereographic, HideableStatusLine (needs Borderless), LoadingNotification.",
             AppInfo.Title, MessageBoxButton.OK, MessageBoxImage.Information);
         Shutdown((int)ApplyExit.Usage);
     }

@@ -37,10 +37,10 @@ public partial class MainWindow : Window
     }
 
     private Patches Selected =>
-        BorderlessCheck.IsChecked != true ? (StereographicCheck.IsChecked == true ? Patches.Stereographic : Patches.None)
-        : Patches.Borderless
-          | (StatusLineCheck.IsChecked == true ? Patches.HideableStatusLine : Patches.None)
-          | (StereographicCheck.IsChecked == true ? Patches.Stereographic : Patches.None);
+        (BorderlessCheck.IsChecked == true ? Patches.Borderless : Patches.None)
+        | (BorderlessCheck.IsChecked == true && StatusLineCheck.IsChecked == true ? Patches.HideableStatusLine : Patches.None)
+        | (StereographicCheck.IsChecked == true ? Patches.Stereographic : Patches.None)
+        | (LoadingCheck.IsChecked == true ? Patches.LoadingNotification : Patches.None);
 
     private void Refresh()
     {
@@ -65,6 +65,7 @@ public partial class MainWindow : Window
             BorderlessCheck.IsChecked = shown.HasFlag(Patches.Borderless);
             StatusLineCheck.IsChecked = shown.HasFlag(Patches.HideableStatusLine);
             StereographicCheck.IsChecked = shown.HasFlag(Patches.Stereographic);
+            LoadingCheck.IsChecked = shown.HasFlag(Patches.LoadingNotification);
         }
         ShowState();
         ShowInfo();
@@ -176,6 +177,7 @@ public partial class MainWindow : Window
         patches.HasFlag(Patches.Borderless) ? "borderless window" : null,
         patches.HasFlag(Patches.HideableStatusLine) ? "hideable status line" : null,
         patches.HasFlag(Patches.Stereographic) ? "globe-correct map" : null,
+        patches.HasFlag(Patches.LoadingNotification) ? "loading notification" : null,
     }.OfType<string>());
 
     private static (Severity, string) Describe(ApplyExit exit, string? detail, Patches patches)

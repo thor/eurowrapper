@@ -14,7 +14,12 @@ public enum Patches
     /// needs <see cref="Borderless"/>.
     /// </summary>
     HideableStatusLine = 4,
-    All = Borderless | Stereographic | HideableStatusLine,
+    /// <summary>
+    /// EuroScope loads behind a notification in the lower-right corner instead of a full-screen
+    /// window (<see cref="LoadingNotificationPatch"/>).
+    /// </summary>
+    LoadingNotification = 8,
+    All = Borderless | Stereographic | HideableStatusLine | LoadingNotification,
 }
 
 /// <summary>Bytes at a file offset in EuroScope.exe 3.2.3.2, as the original has them and as a patch writes them.</summary>

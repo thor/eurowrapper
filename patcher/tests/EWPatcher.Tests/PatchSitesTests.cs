@@ -71,7 +71,9 @@ public class PatchSitesTests
     [InlineData(Patches.Borderless, 0x400)]
     [InlineData(Patches.Borderless | Patches.HideableStatusLine, 0x400)]
     [InlineData(Patches.Stereographic, 0x600)]
-    [InlineData(Patches.All, 0x600)]
+    [InlineData(Patches.All & ~Patches.LoadingNotification, 0x600)]
+    [InlineData(Patches.LoadingNotification, 0x800)]
+    [InlineData(Patches.All, 0x800)]
     public void AppendedSectionIsTheOnlyGrowth(Patches patches, int sectionSize)
     {
         var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], patches);

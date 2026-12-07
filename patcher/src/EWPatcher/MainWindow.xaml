@@ -102,6 +102,14 @@
                                    Text="Headings and shapes true everywhere on the map, not just near its centre. Every EuroScope window draws this way, with or without EuroWrapper." />
                     </StackPanel>
                 </CheckBox>
+                <Separator Margin="0" />
+                <CheckBox x:Name="LoadingCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed">
+                    <StackPanel>
+                        <TextBlock Text="Loading notification" />
+                        <TextBlock Style="{StaticResource Secondary}" FontSize="12"
+                                   Text="EuroScope loads without covering the screen: its progress shows in the lower-right corner, stacked when several windows start at once, and the window appears when it is ready." />
+                    </StackPanel>
+                </CheckBox>
             </StackPanel>
         </Border>
         <TextBlock Margin="0,6,0,0" Style="{StaticResource Secondary}" FontSize="12"
