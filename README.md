@@ -24,21 +24,35 @@ EuroWrapper turns one wide monitor into a ground controller's workstation for Eu
 
 ## Requirements
 
-- Windows with an ultrawide monitor (EuroWrapper uses the widest one).
-- EuroScope 3.2.3.2.
-- The .NET 10 Desktop Runtime. If it's missing, Windows offers to download it the first time you open one of EuroWrapper's programs.
+Every part needs Windows and EuroScope 3.2.3.2. The programs also need the .NET 10 Desktop Runtime; if it's missing, Windows offers to download it the first time you open one.
+
+| Part | Needs | Good to know |
+|---|---|---|
+| Toolbar (`EWToolbar.exe`) and command line (`EWLayout.exe`) | A EuroScope profile with a sector file. | Lays out its windows on your widest monitor, so it pays off most on an ultrawide. Works without the plug-in and the patches, with less: see the rows below. |
+| Plug-in (`EWPlugin.dll`) | The toolbar: EuroScope loads it only in EuroWrapper's windows. | Keeps airport windows framed when they resize, lets the toolbar talk to EuroScope directly, and is needed to hide the status line. |
+| Patcher (`EWPatcher.exe`) | Administrator approval and EuroScope closed, each time you apply. | Changes `EuroScope.exe` itself, so a patch applies to every EuroScope you start, EuroWrapper's or not. Each patch has its own requirements: see [Setup](#setup). |
 
 ## Setup
 
 1. **Download EuroWrapper.** From the [releases page](https://github.com/thor/eurowrapper/releases), download `EWPatcher.exe` from the latest patcher release, and `EWToolbar.exe` and `EWLayout.exe` from the latest toolbar release. Put the toolbar and `EWLayout.exe` in the same folder.
 
-2. **Add the plug-in.** The EuroWrapper plug-in, `EWPlugin.dll`, keeps each airport window framed, lets the toolbar talk to EuroScope directly, and is needed to hide the status line. Put it next to `EWToolbar.exe`. The releases don't include it yet; [CONTRIBUTING.md](CONTRIBUTING.md) shows how to build it. EuroWrapper also works without the plug-in, but framing is slower and doesn't survive resizing.
+2. **Add the plug-in.** Put `EWPlugin.dll` next to `EWToolbar.exe`. The releases don't include it yet; [CONTRIBUTING.md](CONTRIBUTING.md) shows how to build it. EuroWrapper also works without the plug-in, but framing is slower and doesn't survive resizing.
 
-3. **Patch EuroScope once.** The patch lets EuroScope's main window take any size. Open `EWPatcher.exe`. It shows whether `EuroScope.exe` is patched; if EuroScope isn't in `C:\Program Files (x86)\EuroScope`, pick its `EuroScope.exe`. Close EuroScope, tick the patches you want and press Apply, then approve the Windows administrator prompt:
-   - **Borderless window**: resizable, with no Windows title bar. You drag the window by EuroScope's own title bar.
-   - **Hideable status line**: with Borderless, EuroWrapper can hide the status line below its airport windows (see [Hiding the status line](#hiding-the-status-line)). EuroScope looks unchanged until EuroWrapper asks, so your other profiles keep theirs.
-   - **Globe-correct map (stereographic)**: see [Globe-correct map](#globe-correct-map).
-   - **Loading notification**: EuroScope no longer covers the screen while it loads. Its progress shows in a small notification in the lower-right corner, one above the other when several windows start at once, and each window appears when it is ready, already in place. It applies to every EuroScope window, EuroWrapper's or not.
+3. **Patch EuroScope.** Open `EWPatcher.exe`. It shows whether `EuroScope.exe` is patched; if EuroScope isn't in `C:\Program Files (x86)\EuroScope`, pick its `EuroScope.exe`. Close EuroScope, tick the patches you want and press Apply, then approve the Windows administrator prompt. Each patch stands on its own, except where it says otherwise:
+   - **Borderless window.** EuroScope's main window becomes resizable to any size, with no Windows title bar; you drag it by EuroScope's own title bar.
+     - *Needs:* nothing else.
+     - *Useful for:* anyone who wants to size EuroScope freely, and EuroWrapper's windows: without it, EuroScope's own toolbar doesn't stretch to their width.
+   - **Hideable status line.** Lets the EuroWrapper plug-in hide the command row, or the whole status line, below a window. EuroScope looks unchanged until the plug-in asks, so your other profiles keep theirs.
+     - *Needs:* Borderless window, and the plug-in to switch it.
+     - *Useful for:* airport windows, which get the space (see [Hiding the status line](#hiding-the-status-line)).
+   - **Globe-correct map (stereographic).** Every EuroScope window draws a stereographic map instead of a flat one.
+     - *Needs:* nothing else.
+     - *Useful for:* anyone covering a large area, or far from the map's centre point, EuroWrapper or not (see [Globe-correct map](#globe-correct-map)).
+     - *Watch out:* it can't run alongside a plug-in that hooks the same two map functions, and plug-ins that draw assuming north is straight up are off by the map's slight north tilt away from the centre.
+   - **Loading notification.** EuroScope no longer covers the screen while it loads. Its progress shows in a small notification in the lower-right corner, one above the other when several windows start at once, and each window appears when it is ready, already in place.
+     - *Needs:* nothing else.
+     - *Useful for:* anyone who starts EuroScope while working in other windows, and EuroWrapper, which starts several at once. It applies to every EuroScope window, EuroWrapper's or not.
+     - *Watch out:* the notifications sit on the primary monitor.
 
    Untick all and Apply to put back the original.
 
