@@ -40,8 +40,8 @@ public class StereographicCaveTests
     public void HooksJumpToTheirCaves()
     {
         var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic | Patches.FollowDrag);
-        // toPlane, fromPlane, followRelease in caves/Stereographic.asm, and followDrag from FollowDrag.
-        foreach (var (offset, cave) in new[] { (0x3FB00, 0x800), (0x3FD40, 0x8B0), (0x436B1, 0xA60), (0x41FE7, 0x9D8) })
+        // toPlane, fromPlane, followRelease, magneticOutHook, magneticBackHook in caves/Stereographic.asm, and followDrag from FollowDrag.
+        foreach (var (offset, cave) in new[] { (0x3FB00, 0x800), (0x3FD40, 0x8B0), (0x436B1, 0xA60), (0x33A9E, 0xCB0), (0x33AC1, 0xCF0), (0x41FE7, 0x9D8) })
         {
             Assert.Equal(0xE9, bytes[offset]);
             Assert.Equal(PatchSection.Va + cave, offset + Patch.TextFileToVa + 5 + BitConverter.ToInt32(bytes, offset + 1));
@@ -75,6 +75,7 @@ public class StereographicCaveTests
                  {
                      (0x25B, 0x443329), (0x279, 0x4442B7), (0x2F0, 0x440940), (0x2FB, 0x467E90), (0x302, 0x440E70),
                      (0x313, 0x422820), (0x324, 0x4C3EC0), (0x331, 0x467710), (0x33C, 0x466630),
+                     (0x564, 0x4346C6), (0x59C, 0x4346A6), (0x5F0, 0x440480),
                  })
             Assert.Equal(target, PatchSection.Va + 0x800 + at + 5 + BitConverter.ToInt32(code, at + 1));
     }

@@ -69,6 +69,21 @@ LINE_POINTS         equ 0D0h
 LINE_COUNT          equ 0D4h
 ADD_COORD_IAT       equ 55F164h  ; CChxLine::AddCoord(CChxCoord, int index), __thiscall, ret 20
 
+; The distance tool (its line: CEuroScopeCoord A at +08h and B at +20h, the true heading A -> B at
+; +48h, that plus 180 at +50h, set by 0x462690) and its label (0x434130), which adds the sector
+; file's one magnetic variation ([sector+0C0h], from [INFO]) to both headings.
+SECTOR_VARIATION    equ 0C0h
+LINE_A              equ 08h
+LINE_B              equ 20h
+LINE_HEADING_BACK   equ 50h
+ANGLE_TO_VA         equ 440480h  ; CEuroScopeCoord::AngleTo(const CEuroScopeCoord&): true, ret 4, ST0
+MAGNETIC_OUT_BACK_VA  equ 4346A6h  ; after `movsd xmm0, [eax+0C0h]`, which magneticOutHook replaces
+MAGNETIC_BACK_BACK_VA equ 4346C6h  ; after `addsd xmm0, [esi+50h]`, which magneticBackHook replaces
+; Set by the EW plug-in while it runs, else 0: double __cdecl (const CEuroScopeCoord*), the
+; correction from true to magnetic at that position (minus the declination), in ST0. In the last
+; page of .data, past its VirtualSize, beside LAST_RECENTRE_VA.
+MAGNETIC_MODEL_VA   equ 5CFFF8h
+
 ; `call`/`jmp` rel32 to EuroScope's code: the section keeps its distance from .text at any base.
 CALLVA macro target
     db 0E8h
@@ -86,7 +101,7 @@ VALID equ 16
 X     equ 0
 Y     equ 8
 
-public toPlane, fromPlane, followDrag, followRelease, curveAddCoord
+public toPlane, fromPlane, followDrag, followRelease, curveAddCoord, magneticOutHook, magneticBackHook, magneticCorrection, backHeading
 
 .code
 caveStart:
@@ -515,5 +530,124 @@ curvePlain:
 kSameLatitude       dq 3EB0C6F7A0B5ED8Dh  ; 1e-6 degrees
 kPiecesScale        dq 40F4FB7AB5541091h  ; R / (8 * 0.005 NM)
 kMaxPieces          dq 40A0000000000000h  ; 2048
+
+; The distance tool's label, after `mov eax, [sector]`: EAX = the active sector, ESI = the line.
+; Replaces `movsd xmm0, [eax+0C0h]` (the variation added to the heading out). The label's code keeps
+; values in every XMM register, and the plug-in's model may use them, so all are kept.
+magneticOutHook:
+    pushad
+    sub   esp, 120                      ; [esp] the result, [esp+8] XMM1 to XMM7
+    movdqu [esp+8], xmm1
+    movdqu [esp+24], xmm2
+    movdqu [esp+40], xmm3
+    movdqu [esp+56], xmm4
+    movdqu [esp+72], xmm5
+    movdqu [esp+88], xmm6
+    movdqu [esp+104], xmm7
+    lea   ecx, [esi+LINE_A]
+    push  ecx
+    push  eax
+    call  magneticCorrection
+    add   esp, 8
+    fstp  qword ptr [esp]
+    jmp   magneticHookDone
+
+; Replaces `addsd xmm0, [esi+50h]` (the variation plus the heading back) with backHeading.
+magneticBackHook:
+    pushad
+    sub   esp, 120
+    movdqu [esp+8], xmm1
+    movdqu [esp+24], xmm2
+    movdqu [esp+40], xmm3
+    movdqu [esp+56], xmm4
+    movdqu [esp+72], xmm5
+    movdqu [esp+88], xmm6
+    movdqu [esp+104], xmm7
+    push  esi
+    push  dword ptr [esp+124+28]        ; EAX as pushad left it: the sector
+    call  backHeading
+    add   esp, 8
+    fstp  qword ptr [esp]
+    movdqu xmm1, [esp+8]
+    movdqu xmm2, [esp+24]
+    movdqu xmm3, [esp+40]
+    movdqu xmm4, [esp+56]
+    movdqu xmm5, [esp+72]
+    movdqu xmm6, [esp+88]
+    movdqu xmm7, [esp+104]
+    movsd xmm0, qword ptr [esp]
+    add   esp, 120
+    popad
+    JMPVA MAGNETIC_BACK_BACK_VA
+
+magneticHookDone:
+    movdqu xmm1, [esp+8]
+    movdqu xmm2, [esp+24]
+    movdqu xmm3, [esp+40]
+    movdqu xmm4, [esp+56]
+    movdqu xmm5, [esp+72]
+    movdqu xmm6, [esp+88]
+    movdqu xmm7, [esp+104]
+    movsd xmm0, qword ptr [esp]
+    add   esp, 120
+    popad
+    JMPVA MAGNETIC_OUT_BACK_VA
+
+; double __cdecl magneticCorrection(const Sector* sector, const CEuroScopeCoord* at): what to add
+; to a true heading at `at`. The plug-in's model while it runs, else the sector file's variation.
+magneticCorrection:
+    call  correctionBase
+correctionBase:
+    pop   edx
+    mov   ecx, [edx + (MAGNETIC_MODEL_VA - CAVE_VA) - (correctionBase - caveStart)]
+    mov   eax, [esp+8]
+    test  ecx, ecx
+    jz    correctionFromSector
+    cmp   byte ptr [eax+VALID], 0
+    je    correctionFromSector
+    push  eax
+    call  ecx
+    add   esp, 4
+    ret
+correctionFromSector:
+    mov   eax, [esp+4]
+    fld   qword ptr [eax+SECTOR_VARIATION]
+    ret
+
+; double __cdecl backHeading(const Sector* sector, const Line* line): the heading back, magnetic.
+; With the plug-in's model, the true heading from B to A, which differs from the heading out plus
+; 180 by the meridians' convergence, plus the correction at B; else EuroScope's own value.
+backHeading:
+    push  ebx
+    push  esi
+    mov   esi, [esp+16]                 ; the line
+    call  backBase
+backBase:
+    pop   ebx
+    mov   eax, [ebx + (MAGNETIC_MODEL_VA - CAVE_VA) - (backBase - caveStart)]
+    test  eax, eax
+    jz    backFromSector
+    cmp   byte ptr [esi+LINE_B+VALID], 0
+    je    backFromSector
+    lea   eax, [esi+LINE_A]
+    push  eax
+    lea   ecx, [esi+LINE_B]
+    CALLVA ANGLE_TO_VA
+    lea   eax, [esi+LINE_B]
+    push  eax
+    push  dword ptr [esp+16]            ; the sector
+    call  magneticCorrection
+    add   esp, 8
+    faddp st(1), st
+    pop   esi
+    pop   ebx
+    ret
+backFromSector:
+    mov   eax, [esp+12]
+    fld   qword ptr [eax+SECTOR_VARIATION]
+    fadd  qword ptr [esi+LINE_HEADING_BACK]
+    pop   esi
+    pop   ebx
+    ret
 
 end
