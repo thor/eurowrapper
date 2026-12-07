@@ -1,8 +1,10 @@
 #include "../src/Channel.h"
 #include "../src/CodePatch.h"
 #include "../src/Command.h"
+#include "../src/ExeMagnetic.h"
 #include "../src/ExeProjection.h"
 #include "../src/Geo.h"
+#include "../src/Magnetic.h"
 #include "../src/Projection.h"
 
 #include <algorithm>
@@ -263,6 +265,42 @@ void encodesJumps() {
     expect(jumpInstruction(0x2000, 0x1000) == std::array<std::uint8_t, 5>{0xE9, 0xFB, 0xEF, 0xFF, 0xFF}, "backward jump");
 }
 
+// NOAA's test values for WMM2025 (WMM2025_TEST_VALUES.txt): date, height (km), latitude, longitude,
+// then X, Y, Z (nT) and the declination (degrees), as published, rounded.
+void magneticModelMatchesNoaa() {
+    struct Case {
+        double year, heightKm, latitude, longitude, north, east, down, declination;
+    };
+    constexpr Case cases[]{
+        {2025.0, 0.0, 80.0, 0.0, 6521.6, 145.9, 54791.5, 1.28},
+        {2025.0, 0.0, 0.0, 120.0, 39677.8, -109.6, -10580.2, -0.16},
+        {2025.0, 0.0, -80.0, 240.0, 6117.5, 15751.9, -52022.5, 68.78},
+        {2025.0, 100.0, 80.0, 0.0, 6216.0, 92.4, 52598.8, 0.85},
+        {2025.0, 100.0, 0.0, 120.0, 37688.6, -96.2, -10152.1, -0.15},
+        {2025.0, 100.0, -80.0, 240.0, 5907.6, 14780.3, -49540.7, 68.21},
+        {2027.5, 0.0, 80.0, 0.0, 6500.8, 294.5, 54869.4, 2.59},
+        {2027.5, 0.0, 0.0, 120.0, 39701.6, -167.4, -10381.8, -0.24},
+        {2027.5, 0.0, -80.0, 240.0, 6200.7, 15730.3, -51783.7, 68.49},
+        {2027.5, 100.0, 80.0, 0.0, 6196.7, 233.8, 52670.5, 2.16},
+        {2027.5, 100.0, 0.0, 120.0, 37711.5, -148.7, -9969.8, -0.23},
+        {2027.5, 100.0, -80.0, 240.0, 5984.0, 14760.1, -49317.7, 67.93},
+    };
+    for (const Case& c : cases) {
+        const MagneticField field = magneticField({Degrees{c.latitude}, Degrees{c.longitude}}, c.year, c.heightKm);
+        const auto where = std::format("{} {} km {} {}", c.year, c.heightKm, c.latitude, c.longitude);
+        expect(std::abs(field.northNt - c.north) <= 0.1 && std::abs(field.eastNt - c.east) <= 0.1 && std::abs(field.downNt - c.down) <= 0.1,
+               std::format("field at {}: ({:.1f}, {:.1f}, {:.1f}), want ({}, {}, {})", where, field.northNt, field.eastNt, field.downNt,
+                           c.north, c.east, c.down));
+        expect(std::abs(field.declination.value - c.declination) <= 0.01,
+               std::format("declination at {}: {:.3f}, want {}", where, field.declination.value, c.declination));
+    }
+}
+
+void decimalYearCountsTheYear() {
+    expect(decimalYear(2025, 1, 1) == 2025.0, "1 January is the year itself");
+    expect(std::abs(decimalYear(2027, 7, 2, 12, 0) - 2027.5) < 1e-12, "noon on 2 July 2027 is half way");
+    expect(std::abs(decimalYear(2028, 12, 31, 24, 0) - 2029.0) < 1e-12, "a leap year has 366 days");
+}
 // EuroScope's CEuroScopeCoord and CChxCoord, and its two projection functions (__thiscall, ret 4).
 struct EuroScopeCoord {
     double longitude;
@@ -384,6 +422,79 @@ void exeCurvesParallels(std::uint32_t base, ToPlane toPlane, FromPlane fromPlane
     VirtualProtect(importSlot, sizeof(AddCoord), protection, &protection);
 }
 
+// The copy is mapped without its imports, so EuroScope code that calls the C runtime (AngleTo's
+// sin, cos and atan2) would jump into nothing. Its runtime imports, and only those, are bound to this
+// process's runtime; nothing else in the copy runs.
+void bindRuntimeImports(std::uint32_t base) {
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(base + dos->e_lfanew);
+    const auto& directory = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    for (auto* import = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + directory.VirtualAddress); import->Name; ++import) {
+        const std::string_view dll{reinterpret_cast<const char*>(base + import->Name)};
+        if (!dll.starts_with("api-ms-win-crt-")) continue;
+        const HMODULE runtime = LoadLibraryA(dll.data());
+        auto* names = reinterpret_cast<const IMAGE_THUNK_DATA32*>(base + import->OriginalFirstThunk);
+        auto* slots = reinterpret_cast<IMAGE_THUNK_DATA32*>(base + import->FirstThunk);
+        for (; names->u1.AddressOfData; ++names, ++slots) {
+            if (IMAGE_SNAP_BY_ORDINAL32(names->u1.Ordinal)) continue;
+            const auto* byName = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
+            DWORD protection = 0;
+            VirtualProtect(slots, sizeof(*slots), PAGE_READWRITE, &protection);
+            slots->u1.Function = static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(GetProcAddress(runtime, byName->Name)));
+            VirtualProtect(slots, sizeof(*slots), protection, &protection);
+        }
+    }
+}
+// The distance tool's line as EuroScope keeps it (0x462690 sets it): its two ends, the true heading
+// out, EuroScope's heading back (out + 180) and the distance.
+struct FakeDistanceLine {
+    std::byte unused[8];
+    EuroScopeCoord a;
+    EuroScopeCoord b;
+    std::byte unusedToo[0x10];
+    double headingOut;
+    double headingBack;
+    double distance;
+};
+static_assert(offsetof(FakeDistanceLine, a) == 0x08 && offsetof(FakeDistanceLine, b) == 0x20 && offsetof(FakeDistanceLine, headingBack) == 0x50);
+
+double __cdecl fakeMagneticModel(const void* position) { return static_cast<const EuroScopeCoord*>(position)->latitude * 0.1; }
+
+// The Stereographic patch's magneticCorrection and backHeading, which the distance tool's label
+// calls, with and without a model installed the way the plug-in installs its own.
+void exeMagneticHeadings(std::uint32_t base) {
+    using Helper = double(__cdecl*)(const void* sector, const void* item);
+    using AngleTo = double(__thiscall*)(const EuroScopeCoord*, const EuroScopeCoord*);
+    const auto correction = reinterpret_cast<Helper>(base + 0x38D000 + 0x800 + 0x5A1);
+    const auto backHeading = reinterpret_cast<Helper>(base + 0x38D000 + 0x800 + 0x5CD);
+    const auto angleTo = reinterpret_cast<AngleTo>(base + 0x40480);
+    bindRuntimeImports(base);
+
+    std::array<double, 0x100 / sizeof(double)> sector{};
+    sector[0xC0 / sizeof(double)] = -4;  // the [INFO] variation
+    FakeDistanceLine line{};
+    line.a = {10, 60, true};
+    line.b = {25, 70, true};
+    line.headingBack = 123;
+    removeMagneticModel(base);
+    expect(correction(&sector, &line.a) == -4, "without a model, the sector file's variation");
+    expect(backHeading(&sector, &line) == 119, "without a model, EuroScope's heading back plus the sector's variation");
+    expect(installMagneticModel(base, fakeMagneticModel), "the patched exe takes a model");
+    expect(close(correction(&sector, &line.a), 6), "the model's correction at the start");
+    const EuroScopeCoord nowhere{10, 60, false};
+    expect(correction(&sector, &nowhere) == -4, "an invalid position falls back to the sector's variation");
+    const double back = angleTo(&line.b, &line.a) + 7;
+    expect(close(backHeading(&sector, &line), back), std::format("the heading back: true from B to A plus B's correction, {}", back));
+    expect(installMagneticModel(base, magneticCorrectionNow), "the plug-in's own model");
+    SYSTEMTIME now{};
+    GetSystemTime(&now);
+    const double year = decimalYear(now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute);
+    const double want = -magneticField({Degrees{60}, Degrees{10}}, year).declination.value;
+    expect(std::abs(correction(&sector, &line.a) - want) < 1e-9, std::format("WMM through the patch at 60 N 010 E: {}", want));
+
+    removeMagneticModel(base);
+    expect(correction(&sector, &line.a) == -4, "removed, the sector's variation again");
+}
 // Runs the projection functions of a EuroScope.exe copy the patcher wrote (patcher/tests run this),
 // through the entry points EuroScope's own callers use, against the plug-in's projection.
 void exeProjectionMatches(const std::wstring& path, ExeProjection::Kind expected) {
@@ -448,7 +559,12 @@ void exeProjectionMatches(const std::wstring& path, ExeProjection::Kind expected
     }
     // Thousands of calls: an x87 register left behind would have overflowed the stack into NaNs.
     expect(compared > 1000, std::format("{} points compared", compared));
-    if (expected == ExeProjection::Kind::Stereographic) exeCurvesParallels(base, toPlane, fromPlane);
+    if (expected == ExeProjection::Kind::Stereographic) {
+        exeCurvesParallels(base, toPlane, fromPlane);
+        exeMagneticHeadings(base);
+    } else {
+        expect(!installMagneticModel(base, fakeMagneticModel), "an exe without the patch keeps its sector variation");
+    }
     FreeLibrary(module);
 }
 
@@ -470,7 +586,7 @@ int main(int argc, char** argv) {
                                                     centresViewWithoutReserves, keepsCentreBetweenReserves, parsesStatusLine,
                                                     stereographicMatchesFlatScaleAtCentre, stereographicRoundTrips,
                                                     stereographicKeepsHeadingsFarFromCentre, stereographicRadiusFollowsDistance,
-                                                    stereographicStaysFiniteAtAntipode, formatsSectorCoordinates, matchesRelocatedCode,
+                                                    stereographicStaysFiniteAtAntipode, formatsSectorCoordinates, magneticModelMatchesNoaa, decimalYearCountsTheYear, matchesRelocatedCode,
                                                     encodesJumps, equirectangularIsEuroScopes,
                                                     centresViewInStereographicPlane};
     for (const auto& test : tests) test();

@@ -17,6 +17,9 @@ class Screen;
 class Plugin final : public EuroScopePlugIn::CPlugIn {
 public:
     Plugin();
+    ~Plugin() override;
+    Plugin(const Plugin&) = delete;
+    Plugin& operator=(const Plugin&) = delete;
 
     EuroScopePlugIn::CRadarScreen* OnRadarScreenCreated(const char* displayName, bool needRadarContent,
                                                         bool geoReferenced, bool canBeSaved,
@@ -46,6 +49,7 @@ private:
     bool startupChatCollapsed_ = false;
     std::optional<StatusLine> pendingStatusLine_;
     ExeProjection projection_ = ExeProjection::ofThisProcess();  // the exe's code never changes while it runs
+    bool magneticModel_ = false;  // the patched exe's distance tool calls this plug-in's magnetic model
 };
 
 }  // namespace ew

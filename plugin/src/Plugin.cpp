@@ -2,20 +2,32 @@
 
 #include "Command.h"
 #include "CommandLine.h"
+#include "ExeMagnetic.h"
 #include "Screen.h"
 
+#include "Win32.h"
+
 #include <algorithm>
+#include <cstdint>
 #include <string>
 
 namespace ew {
 
 namespace {
 constexpr auto name = "EuroWrapper";
+
+std::uint32_t thisExe() { return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr))); }
 }
 
 Plugin::Plugin()
     : CPlugIn(EuroScopePlugIn::COMPATIBILITY_CODE, name, EW_VERSION,"EuroWrapper", "EuroWrapper"),
-      channel_{[this](std::string_view text) { return onChannelMessage(text); }} {}
+      channel_{[this](std::string_view text) { return onChannelMessage(text); }},
+      magneticModel_{installMagneticModel(thisExe(), magneticCorrectionNow)} {}
+
+// The exe would call into this DLL after it unloads.
+Plugin::~Plugin() {
+    if (magneticModel_) removeMagneticModel(thisExe());
+}
 
 EuroScopePlugIn::CRadarScreen* Plugin::OnRadarScreenCreated(const char*, bool, bool geoReferenced, bool, bool) {
     // EuroScope takes the pointer; the screen deletes itself when its ASR closes.
