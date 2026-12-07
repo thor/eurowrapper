@@ -37,7 +37,7 @@ EuroWrapper helps a VATSIM controller who works several airports at once in Euro
 
    To undo, untick all and press Apply. The patcher patches only the original 3.2.3.2 file, or one it patched itself, and keeps the original as `EuroScope.exe.orig`. Reinstalling or updating EuroScope replaces the patched file: patch it again.
 
-   <img src="docs/images/patcher.png" alt="EWPatcher with the Borderless window patch applied" width="420">
+   <img src="docs/images/patcher.png" alt="EWPatcher on an unpatched EuroScope, offering the Borderless window patch" width="420">
 
 4. **Choose your profile.** Open `EWToolbar.exe`. The first time, it asks which EuroScope profile its windows start from. It takes the sector file and ASRs from that profile. To give airport windows a ground ASR, see [Configuration](#configuration).
 
