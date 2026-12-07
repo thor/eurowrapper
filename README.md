@@ -85,7 +85,7 @@ EWLayout.exe --plan ENGM ENBR # print the layout without opening anything
 
 ## Configuration
 
-EuroWrapper reads `EW settings.json` from your EuroScope folder (`%APPDATA%\EuroScope`). Add only what you want to change. For example, to start airport windows from a ground ASR and show the departure list:
+EuroWrapper reads `EW\settings.json` in your EuroScope folder (`%APPDATA%\EuroScope\EW\settings.json`). Add only what you want to change. For example, to start airport windows from a ground ASR and show the departure list:
 
 ```json
 {

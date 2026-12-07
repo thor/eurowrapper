@@ -2,7 +2,7 @@ using EWLayout.Core;
 
 const string Usage = """
     EWLayout [ICAO ...] [options]   Open or update the layout. Without airports: the saved list
-                                    ("EW airports.txt"); with them, they become the saved list.
+                                    ("EW\airports.txt"); with them, they become the saved list.
     EWLayout --plan [ICAO ...]      Print the layout without opening anything.
     EWLayout --stop                 Close every EW airport window (only windows EW started),
                                     once you have closed the EW main window yourself.
@@ -18,7 +18,7 @@ const string Usage = """
                             EuroScope's status line in airport windows: ChatOnly hides the
                             command row, Hidden also the chat lines and tabs; commands still work.
                             Needs the plug-in and EWPatcher's "Hideable status line" patch.
-      --settings <file>     Settings file instead of "%APPDATA%\EuroScope\EW settings.json".
+      --settings <file>     Settings file instead of "%APPDATA%\EuroScope\EW\settings.json".
     """;
 
 try
@@ -42,7 +42,7 @@ try
             var list = new AirportList(settings.DataFolder);
             if (airports.Count > 0) list.Save(airports);
             else airports = list.Load() is { Count: > 0 } saved ? saved
-                : throw new LayoutException("""No airports given, and no saved list in "EW airports.txt".""");
+                : throw new LayoutException("""No airports given, and no saved list in "EW\airports.txt".""");
             await new LayoutRunner(Monitors.WidestWorkArea).ApplyAsync(settings, airports, progress, cancel.Token);
             break;
     }

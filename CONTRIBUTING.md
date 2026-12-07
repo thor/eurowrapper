@@ -33,7 +33,7 @@ Without mise, run `pwsh plugin\build.ps1` for the plug-in, and `dotnet publish s
 
 Prefer `mise run test`: it opens no windows and writes nothing under `%APPDATA%`. Tests that need your own EuroScope files (`EuroScope.exe` for the patcher, your profile for one toolbar test) skip themselves when the files are missing, and only read them.
 
-Live tests open EuroScope windows. Run them against a sandbox, so they leave your own session and files alone: copy your profile to a temp folder, write an `EW settings.json` whose `Profile` points at the copy, and pass it with `--settings <file>` to `EWLayout.exe` or `EWToolbar.exe`. AGENTS.md has the details.
+Live tests open EuroScope windows. Run them against a sandbox, so they leave your own session and files alone: copy your profile to a temp folder, write a settings file whose `Profile` points at the copy, and pass it with `--settings <file>` to `EWLayout.exe` or `EWToolbar.exe`. AGENTS.md has the details.
 
 ## Commits and releases
 

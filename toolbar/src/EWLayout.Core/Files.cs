@@ -32,10 +32,18 @@ public static class Icao
                     .Distinct()];
 }
 
-/// <summary>"EW airports.txt": the airports the user wants, shared by the toolbar and the command line.</summary>
+/// <summary>EuroWrapper's own files (settings.json, state.json, airports.txt), in the profile folder's "EW" subfolder.</summary>
+public static class OwnFiles
+{
+    /// <summary>The file's path; creates the folder, so the file can be written.</summary>
+    public static string In(string dataFolder, string name) =>
+        System.IO.Path.Combine(Directory.CreateDirectory(System.IO.Path.Combine(dataFolder, ProfileFiles.Prefix)).FullName, name);
+}
+
+/// <summary>"EW\airports.txt": the airports the user wants, shared by the toolbar and the command line.</summary>
 public sealed class AirportList(string dataFolder)
 {
-    public string Path { get; } = System.IO.Path.Combine(dataFolder, "EW airports.txt");
+    public string Path { get; } = OwnFiles.In(dataFolder, "airports.txt");
 
     /// <summary>The saved list, or null if none was saved yet.</summary>
     public IReadOnlyList<string>? Load() => File.Exists(Path) ? Icao.Normalize(Latin1.ReadAllLines(Path)) : null;
@@ -44,7 +52,7 @@ public sealed class AirportList(string dataFolder)
 }
 
 /// <summary>
-/// The contents of "EW state.json". Every value is optional: the file is shared by the toolbar
+/// The contents of "EW\state.json". Every value is optional: the file is shared by the toolbar
 /// and the layout, and older versions wrote keys this one no longer reads, which are kept.
 /// </summary>
 public sealed record EWState
@@ -79,7 +87,7 @@ public sealed class StateStore(string dataFolder)
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public string Path { get; } = System.IO.Path.Combine(dataFolder, "EW state.json");
+    public string Path { get; } = OwnFiles.In(dataFolder, "state.json");
 
     public EWState Load()
     {

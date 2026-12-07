@@ -1,6 +1,6 @@
 # Configuration
 
-EuroWrapper reads `EW settings.json` from your EuroScope folder (`%APPDATA%\EuroScope`). Add only what you want to change; everything else keeps its default. Paths may use variables such as `%APPDATA%`. Both the toolbar and `EWLayout.exe` accept `--settings <file>` to read another file instead.
+EuroWrapper reads `EW\settings.json` in your EuroScope folder (`%APPDATA%\EuroScope\EW\settings.json`). Add only what you want to change; everything else keeps its default. Paths may use variables such as `%APPDATA%`. Both the toolbar and `EWLayout.exe` accept `--settings <file>` to read another file instead.
 
 ```json
 {
@@ -61,8 +61,8 @@ Setting `AirportSettings` replaces the whole default, so copy the parts you want
 
 ## Files EuroWrapper writes
 
-All in your profile's folder, all starting with `EW`, rewritten on every Apply:
+All in your profile's folder, all starting with `EW`:
 
-- `EW airports.txt` (your airport list) and `EW state.json` (the toolbar's choices),
-- `EW <ICAO>.prf` and `EW main.prf`, a profile per window,
-- `EW\`: an ASR per airport, copies of your settings files, and a copy of `EWPlugin.dll`.
+- `EW\airports.txt` (your airport list) and `EW\state.json` (the toolbar's choices), kept between runs,
+- `EW <ICAO>.prf` and `EW main.prf`, a profile per window, rewritten on every Apply,
+- `EW\` beside your ASRs and settings files: an ASR per airport and copies of your settings files, and `EW\EWPlugin.dll` in the profile's folder, rewritten on every Apply.

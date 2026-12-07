@@ -49,7 +49,7 @@ public sealed class StateTests : IDisposable
     public void SettingsFileOverridesDefaults()
     {
         Environment.SetEnvironmentVariable("EW_TEST_ROOT", _box.Root);
-        File.WriteAllText(_box.File("EW settings.json"), """
+        File.WriteAllText(_box.File("settings.json"), """
             {
               // Comments are allowed.
               "Profile": "%EW_TEST_ROOT%\\Ground.prf",
@@ -59,7 +59,7 @@ public sealed class StateTests : IDisposable
               "AirportSettings": { "ENGM": { "GENERAL": { "m_FreqMessageLevel": null, "m_PlaySounds": "0" } } },
             }
             """);
-        var s = LayoutSettings.Load(_box.File("EW settings.json"));
+        var s = LayoutSettings.Load(_box.File("settings.json"));
         Assert.Equal((_box.File("Ground.prf"), _box.Root, LayoutMode.Compact), (s.Profile, s.DataFolder, s.Mode));
         Assert.Equal(["METAR", "DEP"], s.AirportLists);
         var general = s.AirportSettings["ENGM"]["GENERAL"];
@@ -73,8 +73,8 @@ public sealed class StateTests : IDisposable
     [Fact]
     public void OtherFilesComeFromTheProfile()
     {
-        File.WriteAllText(_box.File("EW settings.json"), $$"""{ "Profile": {{System.Text.Json.JsonSerializer.Serialize(_box.File("Ground.prf"))}} }""");
-        var s = LayoutSettings.Load(_box.File("EW settings.json"));
+        File.WriteAllText(_box.File("settings.json"), $$"""{ "Profile": {{System.Text.Json.JsonSerializer.Serialize(_box.File("Ground.prf"))}} }""");
+        var s = LayoutSettings.Load(_box.File("settings.json"));
         // Ground.prf's first fast key opens \ASR\Old.asr.
         Assert.Equal((_box.File("Ground.prf"), _box.File(@"ASR\Old.asr"), _box.File(@"ASR\Old.asr")), (s.SectorProfile, s.MainASR, s.FallbackGroundASR));
     }
@@ -82,7 +82,7 @@ public sealed class StateTests : IDisposable
     [Fact]
     public void NoProfileUntilOneIsChosen()
     {
-        var file = _box.File("EW settings.json");
+        var file = _box.File("settings.json");
         Assert.Equal(file, Assert.Throws<NoProfileException>(() => LayoutSettings.Load(file)).SettingsFile);
 
         LayoutSettings.SaveProfile(file, _box.File("Ground.prf"));
@@ -92,7 +92,7 @@ public sealed class StateTests : IDisposable
     [Fact]
     public void SavingTheProfileKeepsTheRestOfTheFile()
     {
-        var file = _box.File("EW settings.json");
+        var file = _box.File("settings.json");
         File.WriteAllText(file, """
             // My settings { not this brace }
             { "Mode": "Compact" /* and this */ }
@@ -109,7 +109,7 @@ public sealed class StateTests : IDisposable
     [Fact]
     public void ProfileInAppDataIsSavedPortably()
     {
-        var file = _box.File("EW settings.json");
+        var file = _box.File("settings.json");
         LayoutSettings.SaveProfile(file, Path.Combine(LayoutSettings.EuroScopeData, "Mine.prf"));
         Assert.Contains(@"""%APPDATA%\\EuroScope\\Mine.prf""", File.ReadAllText(file), StringComparison.Ordinal);
     }
@@ -117,7 +117,7 @@ public sealed class StateTests : IDisposable
     [Fact]
     public void AnEWFileIsNoProfile()
     {
-        var file = _box.File("EW settings.json");
+        var file = _box.File("settings.json");
         Assert.Throws<LayoutException>(() => LayoutSettings.SaveProfile(file, _box.File("EW ENGM.prf")));
         Assert.False(File.Exists(file));
         File.WriteAllText(file, """{ "Profile": "EW main.prf" }""");
@@ -129,8 +129,8 @@ public sealed class StateTests : IDisposable
     [InlineData("""{ "MainWidthFraction": 0.95 }""")]
     public void BadSettingsAreReported(string json)
     {
-        File.WriteAllText(_box.File("EW settings.json"), json);
-        Assert.Throws<LayoutException>(() => LayoutSettings.Load(_box.File("EW settings.json")));
+        File.WriteAllText(_box.File("settings.json"), json);
+        Assert.Throws<LayoutException>(() => LayoutSettings.Load(_box.File("settings.json")));
     }
 }
 

@@ -22,7 +22,7 @@ public enum StatusLine
 }
 
 /// <summary>
-/// Everything a layout depends on. "EW settings.json" in the EuroScope profile folder overrides any
+/// Everything a layout depends on. "EW\settings.json" in the EuroScope profile folder overrides any
 /// default. Only <see cref="Profile"/> has none: <see cref="Load"/> works out the other files from it.
 /// </summary>
 public sealed record LayoutSettings
@@ -30,7 +30,7 @@ public sealed record LayoutSettings
     public static string EuroScopeData { get; } =
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EuroScope");
 
-    public static string DefaultFile { get; } = System.IO.Path.Combine(EuroScopeData, "EW settings.json");
+    public static string DefaultFile => OwnFiles.In(EuroScopeData, "settings.json");
 
     /// <summary>The profile airport windows start from. Its folder holds every generated file. Required.</summary>
     public string Profile { get; init; } = "";
