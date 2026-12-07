@@ -37,11 +37,15 @@ EuroWrapper helps a VATSIM controller who works several airports at once in Euro
 
    To undo, untick all and press Apply. The patcher patches only the original 3.2.3.2 file, or one it patched itself, and keeps the original as `EuroScope.exe.orig`. Reinstalling or updating EuroScope replaces the patched file: patch it again.
 
+   <img src="docs/images/patcher.png" alt="EWPatcher with the Borderless window patch applied" width="420">
+
 4. **Choose your profile.** Open `EWToolbar.exe`. The first time, it asks which EuroScope profile its windows start from. It takes the sector file and ASRs from that profile. To give airport windows a ground ASR, see [Configuration](#configuration).
 
 ## Everyday use
 
-Start `EWToolbar.exe`. It sits at the top of the screen as a small **EW** button.
+Start `EWToolbar.exe`. It sits at the top of the screen as a small **EW** button. Click it to expand the toolbar:
+
+![The expanded toolbar with five airports waiting for Apply](docs/images/toolbar.png)
 
 - **Click EW** to expand or collapse the toolbar. **Drag EW** to move it. **Right-click EW** for more options.
 - **Type an ICAO code** and press Enter to add an airport. Press **×** on an airport to remove it.
