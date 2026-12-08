@@ -1,0 +1,57 @@
+# One release PR per tool (packages in .github/release-please-config.json). Merging it tags
+# <component>-v<version>, creates the GitHub release, and the job below attaches the build.
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      patcher-released: ${{ steps.release.outputs['patcher--release_created'] }}
+      patcher-tag: ${{ steps.release.outputs['patcher--tag_name'] }}
+      toolbar-released: ${{ steps.release.outputs['toolbar--release_created'] }}
+      toolbar-tag: ${{ steps.release.outputs['toolbar--tag_name'] }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          config-file: .github/release-please-config.json
+          manifest-file: .github/.release-please-manifest.json
+
+  patcher:
+    needs: release-please
+    if: needs.release-please.outputs.patcher-released == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      # The .NET SDK comes from mise.toml, the same pin used locally.
+      - uses: jdx/mise-action@v4
+      - run: mise run test:patcher
+      - run: mise run build:patcher
+      - run: gh release upload "${{ needs.release-please.outputs.patcher-tag }}" patcher/bin/EWPatcher.exe --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The plug-in ships with the toolbar (toolbar/plugin), so its build needs EuroScope's plug-in SDK.
+  toolbar:
+    needs: release-please
+    if: needs.release-please.outputs.toolbar-released == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/euroscope-sdk
+      - uses: jdx/mise-action@v4
+      - run: mise run test:plugin
+      - run: mise run test:toolbar
+      - run: mise run build:toolbar
+      # The toolbar's updater downloads exactly these names.
+      - run: gh release upload "${{ needs.release-please.outputs.toolbar-tag }}" toolbar/bin/EWToolbar.exe toolbar/bin/EWLayout.exe toolbar/bin/EWPlugin.dll --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

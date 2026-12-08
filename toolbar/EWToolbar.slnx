@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EWLayout.Core/EWLayout.Core.csproj" />
+    <Project Path="src/EWLayout/EWLayout.csproj" />
+    <Project Path="src/EWToolbar/EWToolbar.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EWLayout.Tests/EWLayout.Tests.csproj" />
+  </Folder>
+</Solution>

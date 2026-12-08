@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>EuroWrapper</title>
+  <defs>
+    <radialGradient id="scope" cx="50%" cy="45%" r="70%">
+      <stop offset="0" stop-color="#1f3358"/>
+      <stop offset="1" stop-color="#0b1322"/>
+    </radialGradient>
+    <linearGradient id="letter" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe066"/>
+      <stop offset="1" stop-color="#ff9f1c"/>
+    </linearGradient>
+    <linearGradient id="poo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a8703a"/>
+      <stop offset="1" stop-color="#6b4220"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="256" height="256" rx="56"/></clipPath>
+    <!-- Letters as round-capped strokes: a bubbly look that needs no installed font. -->
+    <path id="E" d="M54 126 V202 M54 126 H92 M54 164 H84 M54 202 H92"/>
+    <path id="W" d="M114 126 L131 202 L152 152 L173 202 L192 126"/>
+  </defs>
+
+  <!-- Radar scope tile -->
+  <g clip-path="url(#tile)">
+    <rect width="256" height="256" fill="url(#scope)"/>
+    <g fill="none" stroke="#3d6a9a" stroke-opacity=".35" stroke-width="2">
+      <circle cx="128" cy="128" r="44"/>
+      <circle cx="128" cy="128" r="88"/>
+      <circle cx="128" cy="128" r="132"/>
+      <path d="M128 0 V256 M0 128 H256"/>
+    </g>
+  </g>
+
+  <!-- EW -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(-7 73 164)">
+      <use href="#E" stroke="#0b1322" stroke-width="40" transform="translate(0 6)"/>
+      <use href="#E" stroke="#3a1f08" stroke-width="38"/>
+      <use href="#E" stroke="url(#letter)" stroke-width="26"/>
+      <use href="#E" stroke="#fffbe6" stroke-opacity=".3" stroke-width="5" transform="translate(-4 -5)"/>
+    </g>
+    <g transform="rotate(5 153 164)">
+      <use href="#W" stroke="#0b1322" stroke-width="40" transform="translate(0 6)"/>
+      <use href="#W" stroke="#3a1f08" stroke-width="38"/>
+      <use href="#W" stroke="url(#letter)" stroke-width="26"/>
+      <use href="#W" stroke="#fffbe6" stroke-opacity=".3" stroke-width="5" transform="translate(-4 -5)"/>
+    </g>
+  </g>
+
+  <!-- The poop prop, perched on the W and see-through -->
+  <g opacity=".72" transform="rotate(6 160 100)">
+    <g fill="url(#poo)" stroke="#3a1f08" stroke-width="4">
+      <ellipse cx="162" cy="112" rx="40" ry="15"/>
+      <ellipse cx="160" cy="94" rx="30" ry="13"/>
+      <ellipse cx="158" cy="78" rx="20" ry="11"/>
+      <path d="M150 72 C150 58 164 54 170 62 C164 62 160 66 162 72 Z" stroke-linejoin="round"/>
+    </g>
+    <g fill="#fff" fill-opacity=".55">
+      <ellipse cx="146" cy="106" rx="10" ry="3.5"/>
+      <ellipse cx="148" cy="89" rx="7" ry="3"/>
+      <ellipse cx="150" cy="74" rx="4.5" ry="2.5"/>
+    </g>
+    <!-- a face, because it is that kind of logo -->
+    <g fill="#2a1505">
+      <circle cx="153" cy="94" r="2.6"/>
+      <circle cx="167" cy="94" r="2.6"/>
+    </g>
+    <path d="M152 104 Q160 110 168 104" fill="none" stroke="#2a1505" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+
+  <!-- Stink lines -->
+  <g fill="none" stroke="#9be15d" stroke-opacity=".85" stroke-width="6.5" stroke-linecap="round">
+    <path d="M136 58 c-7 -7 7 -12 0 -19 c-7 -7 7 -12 0 -19"/>
+    <path d="M162 46 c-7 -7 7 -12 0 -19 c-7 -7 7 -12 0 -18"/>
+    <path d="M188 58 c-7 -7 7 -12 0 -19 c-7 -7 7 -12 0 -19"/>
+  </g>
+</svg>

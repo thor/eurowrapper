@@ -1,0 +1,187 @@
+<Window x:Class="EWToolbar.ToolbarWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="clr-namespace:EWLayout.Core;assembly=EWLayout.Core"
+        Title="EW toolbar" Icon="EW-toolbar.ico"
+        WindowStyle="None" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
+        Topmost="True" ShowInTaskbar="True" FontSize="12"
+        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+        BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+
+        <!-- A menu item that shows only while it has something to offer (a header). -->
+        <Style x:Key="WhenOffered" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+            <Style.Triggers>
+                <Trigger Property="Header" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="Compact" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Height" Value="24" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="24" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Focusable" Value="False" />
+        </Style>
+
+        <Style x:Key="CompactAccent" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Setter Property="Height" Value="24" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Focusable" Value="False" />
+        </Style>
+
+        <!-- A bare glyph that only shows a fill under the pointer, like a title bar button. -->
+        <Style x:Key="Glyph" TargetType="Button">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Tag" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fill" Background="{TemplateBinding Background}" CornerRadius="{DynamicResource ControlCornerRadius}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fill" Property="Background" Value="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="Chip">
+            <Border Height="24" Margin="4,0,0,0" CornerRadius="{DynamicResource ControlCornerRadius}" BorderThickness="1"
+                    Background="{DynamicResource ControlFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="Label" Margin="8,0,2,0" VerticalAlignment="Center" Text="{Binding Icao}" ToolTip="{Binding Hint}"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <Button x:Name="Action" Style="{StaticResource Glyph}" Margin="0,0,1,0" Content="✕" FontSize="10"
+                            Command="{Binding ToggleCommand}" ToolTip="{Binding ButtonHint}" />
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static core:AirportState.Starting}">
+                    <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static core:AirportState.Closing}">
+                    <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                    <Setter TargetName="Label" Property="TextDecorations" Value="Strikethrough" />
+                    <Setter TargetName="Action" Property="Content" Value="+" />
+                    <Setter TargetName="Action" Property="FontSize" Value="14" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </Window.Resources>
+
+    <StackPanel Orientation="Horizontal" Margin="3">
+        <!-- The logo is a button: a click expands or collapses the toolbar, a drag moves it. -->
+        <Border x:Name="Grip" Width="32" Height="24" Cursor="Hand" CornerRadius="{DynamicResource ControlCornerRadius}"
+                Background="{DynamicResource ControlFillColorDefaultBrush}"
+                ToolTip="EuroWrapper. Click to show or hide the toolbar, drag to move it, right-click for the menu."
+                MouseLeftButtonDown="Grip_MouseLeftButtonDown" MouseMove="Grip_MouseMove" MouseLeftButtonUp="Grip_MouseLeftButtonUp">
+            <Grid>
+                <Image Source="EW-toolbar.png" Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" />
+                <!-- An update is waiting in the menu. -->
+                <Ellipse Width="7" Height="7" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,1,0"
+                         Fill="{DynamicResource AccentFillColorDefaultBrush}" IsHitTestVisible="False"
+                         Visibility="{Binding UpdateWaiting, Converter={StaticResource Visible}}" />
+            </Grid>
+            <Border.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="{Binding ToolbarUpdate}" Command="{Binding UpdateToolbarCommand}" Style="{StaticResource WhenOffered}"
+                              ToolTip="Downloads the new EWToolbar.exe, EWLayout.exe and plug-in, then restarts the toolbar. EW windows stay open." />
+                    <MenuItem Header="{Binding PatcherUpdate}" Command="{Binding UpdatePatcherCommand}" Style="{StaticResource WhenOffered}"
+                              ToolTip="Downloads EWPatcher.exe beside the toolbar. Open it with EuroScope closed to re-apply your patches." />
+                    <Separator Visibility="{Binding UpdatesOffered, Converter={StaticResource Visible}}" />
+                    <MenuItem Header="Apply layout" Command="{Binding ApplyCommand}" />
+                    <MenuItem Header="Close all EW windows" Command="{Binding CloseAllCommand}" />
+                    <Separator />
+                    <MenuItem Header="Main window" IsCheckable="True" IsChecked="{Binding StartMain}" />
+                    <MenuItem Header="Centre on reference point (.center)" IsCheckable="True" IsChecked="{Binding CenterCommand}" />
+                    <MenuItem Header="Fill screen (main window takes spare width)" IsCheckable="True" IsChecked="{Binding Fill}" />
+                    <MenuItem Header="Airport status line"
+                              ToolTip="EuroScope's command row, chat lines and tabs below each airport. Commands still work when hidden. Needs EWPatcher's &quot;Hideable status line&quot; patch.">
+                        <MenuItem Header="Shown" IsCheckable="True" IsChecked="{Binding StatusLineShown}" />
+                        <MenuItem Header="Chat only (no command row)" IsCheckable="True" IsChecked="{Binding StatusLineChatOnly}" />
+                        <MenuItem Header="Hidden" IsCheckable="True" IsChecked="{Binding StatusLineHidden}" />
+                    </MenuItem>
+                    <Separator />
+                    <MenuItem Header="Dock above main window" Click="Dock_Click" />
+                    <MenuItem Header="EuroWrapper on GitHub" Click="Repository_Click" />
+                    <MenuItem Header="Exit toolbar (windows stay open)" Click="Exit_Click" />
+                    <MenuItem Header="Close all EW windows and exit" Command="{Binding CloseAllAndExitCommand}" />
+                </ContextMenu>
+            </Border.ContextMenu>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" Visibility="{Binding Expanded, Converter={StaticResource Visible}}">
+            <ItemsControl ItemsSource="{Binding Chips}" ItemTemplate="{StaticResource Chip}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+
+            <TextBox x:Name="IcaoBox" Width="84" Height="24" MinHeight="0" Margin="8,0,0,0" Padding="6,0" FontSize="12"
+                     VerticalContentAlignment="Center" MaxLength="4" CharacterCasing="Upper"
+                     Text="{Binding IcaoText, UpdateSourceTrigger=PropertyChanged}" ToolTip="ICAO to add; press Enter"
+                     KeyDown="IcaoBox_KeyDown">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding AddTypedCommand}" />
+                </TextBox.InputBindings>
+            </TextBox>
+            <Button Style="{StaticResource Compact}" Content="+" Command="{Binding AddTypedCommand}" ToolTip="Add airport" />
+
+            <!-- Accent while Apply would change something; otherwise a plain Re-layout. -->
+            <Grid Margin="4,0,0,0">
+                <Button Style="{StaticResource Compact}" Margin="0" MinWidth="80" Content="{Binding ApplyText}" Command="{Binding ApplyCommand}"
+                        ToolTip="{Binding ApplyHint}" />
+                <Button Style="{StaticResource CompactAccent}" Margin="0" MinWidth="80" Content="{Binding ApplyText}" Command="{Binding ApplyCommand}"
+                        ToolTip="{Binding ApplyHint}" Visibility="{Binding HasPending, Converter={StaticResource Visible}}" />
+            </Grid>
+
+            <TextBlock Width="300" Margin="10,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       Text="{Binding Status}" ToolTip="{Binding Log}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding StatusIsProblem}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+
+            <Button Style="{StaticResource Glyph}" Width="24" Height="24" Content="✕" FontSize="11"
+                    Command="{Binding CloseAllAndExitCommand}" ToolTip="Close all EW windows and the toolbar">
+                <!-- The red of Windows' own close buttons. -->
+                <Button.Tag>
+                    <SolidColorBrush Color="#C42B1C" />
+                </Button.Tag>
+            </Button>
+        </StackPanel>
+    </StackPanel>
+</Window>
