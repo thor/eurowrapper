@@ -84,7 +84,7 @@ public static class EuroScopeWindow
     }
 }
 
-/// <summary>The plug-in's replies (plugin/src/Protocol.h).</summary>
+/// <summary>The plug-in's replies (toolbar/plugin/src/Protocol.h).</summary>
 public enum ChannelReply
 {
     Timeout = -1,
@@ -100,7 +100,7 @@ public enum ChannelReply
 
 /// <summary>
 /// The EuroWrapper plug-in's hidden message-only window in each EuroScope process: it takes the
-/// text of an ".ew" command in a WM_COPYDATA message (plugin/src/Protocol.h).
+/// text of an ".ew" command in a WM_COPYDATA message (toolbar/plugin/src/Protocol.h).
 /// </summary>
 public static class PluginChannel
 {

@@ -18,8 +18,6 @@ jobs:
       patcher-tag: ${{ steps.release.outputs['patcher--tag_name'] }}
       toolbar-released: ${{ steps.release.outputs['toolbar--release_created'] }}
       toolbar-tag: ${{ steps.release.outputs['toolbar--tag_name'] }}
-      plugin-released: ${{ steps.release.outputs['plugin--release_created'] }}
-      plugin-tag: ${{ steps.release.outputs['plugin--tag_name'] }}
     steps:
       - uses: googleapis/release-please-action@v4
         id: release
@@ -41,34 +39,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  # The plug-in ships with the toolbar (toolbar/plugin), so its build needs EuroScope's plug-in SDK.
   toolbar:
     needs: release-please
     if: needs.release-please.outputs.toolbar-released == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: jdx/mise-action@v4
-      - run: mise run test:toolbar
-      # Published directly rather than through `mise run build:toolbar`: that builds the plug-in
-      # first, which needs EuroScope's plug-in SDK, and the runner has no EuroScope.
-      - run: |
-          dotnet publish src/EWToolbar -c Release -o bin --nologo
-          dotnet publish src/EWLayout -c Release -o bin --nologo
-        working-directory: toolbar
-      - run: gh release upload "${{ needs.release-please.outputs.toolbar-tag }}" toolbar/bin/EWToolbar.exe toolbar/bin/EWLayout.exe --clobber
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  plugin:
-    needs: release-please
-    if: needs.release-please.outputs.plugin-released == 'true'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v6
       - uses: ./.github/actions/euroscope-sdk
       - uses: jdx/mise-action@v4
       - run: mise run test:plugin
-      - run: mise run build
-      - run: gh release upload "${{ needs.release-please.outputs.plugin-tag }}" plugin/bin/EWPlugin.dll --clobber
+      - run: mise run test:toolbar
+      - run: mise run build:toolbar
+      # The toolbar's updater downloads exactly these names.
+      - run: gh release upload "${{ needs.release-please.outputs.toolbar-tag }}" toolbar/bin/EWToolbar.exe toolbar/bin/EWLayout.exe toolbar/bin/EWPlugin.dll --clobber
         env:
           GH_TOKEN: ${{ github.token }}

@@ -19,7 +19,7 @@ public class StereographicCaveTests
     {
         var original = RealImage.Require();
         var runner = PluginTests();
-        Assert.SkipWhen(runner is null, "Needs plugin/bin/EWPluginTests.exe: run `mise run test:plugin` first.");
+        Assert.SkipWhen(runner is null, "Needs toolbar/plugin/bin/EWPluginTests.exe: run `mise run test:plugin` first.");
 
         using var temp = new TempFolder();
         var exe = temp.File("EuroScope.exe");
@@ -125,7 +125,7 @@ public class StereographicCaveTests
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var candidate = Path.Combine(dir.FullName, "plugin", "bin", "EWPluginTests.exe");
+            var candidate = Path.Combine(dir.FullName, "toolbar", "plugin", "bin", "EWPluginTests.exe");
             if (File.Exists(candidate)) return candidate;
         }
         return null;

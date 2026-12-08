@@ -9,7 +9,7 @@ namespace EWPatcher.Core;
   and back; each starts with a jmp to caves/Stereographic.asm, kept in .esrsz (PatchSection) at
   +0x800. The 5-byte jumps stay clear of the relocated operands further into both functions, and
   the caves reach everything relative to their own code, so the patch is ASLR-safe.
-  plugin/src/ExeProjection.cpp recognises these jumps to frame views in the same plane.
+  toolbar/plugin/src/ExeProjection.cpp recognises these jumps to frame views in the same plane.
 
   The centre follows a drag: its release, before the redraw, jumps to a cave that runs .dcenter's
   sequence on the centre that keeps the grabbed point under the cursor (findCentre) and keeps the

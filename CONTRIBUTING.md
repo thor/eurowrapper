@@ -9,7 +9,7 @@ Each tool has its own top-level folder and its own build:
 | Folder | What it is |
 |---|---|
 | `toolbar/` | C# (.NET 10): the layout engine `EWLayout.Core`, the WPF toolbar `EWToolbar.exe` and the command line `EWLayout.exe`. |
-| `plugin/` | C++: the EuroScope plug-in `EWPlugin.dll`, built by `plugin\build.ps1`. |
+| `toolbar/plugin/` | C++: the EuroScope plug-in `EWPlugin.dll`, built by `toolbar\plugin\build.ps1`. It ships with the toolbar, in the same release and under the same version. |
 | `patcher/` | C# (.NET 10): `EWPatcher.exe`, which patches `EuroScope.exe`. Its machine-code sources are in `patcher/caves`. |
 | `logo/` | SVG sources of the logos; `mise run logo` renders the committed `.png` and `.ico` files. |
 | `docs/` | [EuroScope.md](docs/EuroScope.md): how EuroScope behaves, what its machine code showed, and how the patches work. |
@@ -27,7 +27,7 @@ Each tool has its own top-level folder and its own build:
 
 `mise tasks` lists them. They run in `cmd`; the plug-in's build script runs in `pwsh`. `mise run layout` opens EuroScope windows, and `mise run stop` closes your EuroWrapper airport windows once you have closed the main window yourself.
 
-Without mise, run `pwsh plugin\build.ps1` for the plug-in, and `dotnet publish src/<project> -c Release -o bin` in `toolbar` or `patcher`.
+Without mise, run `pwsh toolbar\plugin\build.ps1` for the plug-in, and `dotnet publish src/<project> -c Release -o bin` in `toolbar` or `patcher`.
 
 ## Testing
 

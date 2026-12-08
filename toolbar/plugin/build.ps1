@@ -29,8 +29,9 @@ $bin = "$PSScriptRoot\bin"
 $obj = "$PSScriptRoot\obj"
 New-Item -ItemType Directory -Force $bin, "$obj\plugin", "$obj\tests" | Out-Null
 
-# release-please keeps version.txt; EuroScope shows the version in its plug-in dialog.
-$version = (Get-Content "$PSScriptRoot\version.txt" -TotalCount 1).Trim()
+# The plug-in ships with the toolbar, under its version.txt (kept by release-please); EuroScope
+# shows the version in its plug-in dialog.
+$version = (Get-Content "$PSScriptRoot\..\version.txt" -TotalCount 1).Trim()
 $flags = '/nologo', '/std:c++latest', '/W4', '/WX', '/permissive-', '/EHsc', '/utf-8', '/Zc:__cplusplus', '/MT', '/O2',
     '/DNDEBUG', "/DEW_VERSION=`"$version`"", '/external:anglebrackets', '/external:W0', "/external:I$sdk"
 

@@ -7,7 +7,7 @@
 ; registers: __thiscall, `this` in ECX, one pointer on the stack, `ret 4`.
 ;   GetAsChxCoord       0x440700: lat/lon -> map plane (NM east and north of the centre)
 ;   LoadFromScreenCoord 0x440940: map plane -> lat/lon, sets `valid`
-; They mirror ew::Stereographic in plugin/src/Projection.cpp operation by operation, so the
+; They mirror ew::Stereographic in toolbar/plugin/src/Projection.cpp operation by operation, so the
 ; plug-in frames views in the same plane; the patcher's tests run them against it.
 ;
 ; Position independent: data and EuroScope's globals are reached from a `call`/`pop` base.

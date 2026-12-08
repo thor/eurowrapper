@@ -45,7 +45,7 @@ scale:    k(φ) = n · ρ(φ) / (R · cos φ), which is 1 at φ0
   - In the southern hemisphere n < 0; the `sign(n)` terms above handle it.
 - **Decision for the user:** the standard parallel can follow the centre (as above), or be two fixed parallels such as 63° N and 77° N. With fixed parallels only λ0 follows the centre, but the scale at the centre is no longer 1, so zoom levels differ from the flat projection. The re-centring after drags (below) also changes the cone every time with the formulas above. That is consistent with the stereographic patch, but ask the user whether the cone should stay fixed instead.
 
-Mirror the maths in C++ first, in `plugin/src/Projection.cpp` (SDK-free, unit-tested). Then write the caves to match it operation by operation, and use the same constant bit patterns, so both round the same.
+Mirror the maths in C++ first, in `toolbar/plugin/src/Projection.cpp` (SDK-free, unit-tested). Then write the caves to match it operation by operation, and use the same constant bit patterns, so both round the same.
 
 ## Caves: where and how
 
@@ -91,9 +91,9 @@ A file patched by an earlier version reads as "patched differently" (`ImageKind.
 
 ## The plug-in
 
-- `plugin/src/ExeProjection.cpp` tells the projection apart by where the two jumps land (`caveRva`, RVA `0x38D000` + range + entry). Add a `Kind`, and its text in `describe`.
-- `plugin/src/Projection.h/.cpp`: add the `LambertConic` class next to `Stereographic`, a `ProjectionMode`, and the variant case in `MapProjection`. `.ew view` lays EW's frames out in that plane; it needs nothing else.
-- `plugin/tests/Tests.cpp`:
+- `toolbar/plugin/src/ExeProjection.cpp` tells the projection apart by where the two jumps land (`caveRva`, RVA `0x38D000` + range + entry). Add a `Kind`, and its text in `describe`.
+- `toolbar/plugin/src/Projection.h/.cpp`: add the `LambertConic` class next to `Stereographic`, a `ProjectionMode`, and the variant case in `MapProjection`. `.ew view` lays EW's frames out in that plane; it needs nothing else.
+- `toolbar/plugin/tests/Tests.cpp`:
   - Add unit tests for the class: a forward/inverse round trip, the pole at (0, ρ0), k(φ0) = 1, meridian convergence n·Δλ, and a 82° N parallel drawn as a circle around the pole.
   - Extend the `--exe <copy> flat|stereographic` mode with `lambert`. That mode loads a patched copy without running it, sets `refLon`/`refLat`, and compares both caves with the C++ class at 4 750 points.
   - `patcher/tests/.../StereographicCaveTests.cs` shows the patcher side of that, and how to pin the hooks' and caves' rel32 targets.

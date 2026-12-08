@@ -21,7 +21,7 @@ public sealed record Frame(string Icao, double Lat, double Lon, double WidthM, d
 /// <summary>EuroScope's WINDOWAREA: the corners of the area a radar view shows.</summary>
 public readonly record struct GeoArea(double MinLat, double MinLon, double MaxLat, double MaxLon);
 
-// The same spherical approximation the plug-in uses (plugin/src/Geo.cpp), so a scale computed
+// The same spherical approximation the plug-in uses (toolbar/plugin/src/Geo.cpp), so a scale computed
 // here means the same pixels per metre there.
 public static class Earth
 {
