@@ -84,6 +84,23 @@ public class StereographicCaveTests
     }
 
     [Fact]
+    public void FollowDragRebasesTheDragWhereTheMapIsRedrawn()
+    {
+        // EuroScope's DrawSpecialElementsOnBitmapBeforeMap override (0x43BDE0, file offset 0x3B1E0)
+        // jumps to rebaseDrag at .esrsz + 0x500, which jumps back after the 6 bytes it replaced.
+        var with = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic | Patches.FollowDrag);
+        Assert.Equal(0xE9, with[0x3B1E0]);
+        Assert.Equal(PatchSection.Va + 0x500, 0x43BDE0 + 5 + BitConverter.ToInt32(with, 0x3B1E1));
+        var code = FollowDragPatch.Patch.SectionCode;
+        var back = code.Length - 5;
+        Assert.Equal(0xE9, code[back]);
+        Assert.Equal(0x43BDE6, PatchSection.Va + 0x500 + back + 5 + BitConverter.ToInt32(code, back + 1));
+
+        var without = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic);
+        Assert.Equal(Convert.FromHexString("558BEC83EC58"), without.AsSpan(0x3B1E0, 6).ToArray());
+    }
+
+    [Fact]
     public void WithoutFollowDragTheDragIsUntouched()
     {
         var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic);
