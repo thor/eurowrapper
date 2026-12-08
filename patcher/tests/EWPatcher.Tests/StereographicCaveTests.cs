@@ -60,6 +60,30 @@ public class StereographicCaveTests
         }
     }
     [Fact]
+    public void MagneticSitesCallTheirStubs()
+    {
+        var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic);
+        // The stubs in caves/Magnetic.asm, by site, at .esrsz + 0x400.
+        var stubs = new[] { 0x85, 0x93, 0x9E, 0xAE, 0xC3, 0xB2, 0xDC, 0xE7, 0xB6, 0xF2, 0xCA };
+        Assert.Equal(stubs.Length, MagneticPatch.Patch.Sites.Count);
+        foreach (var (site, stub) in MagneticPatch.Patch.Sites.Zip(stubs))
+        {
+            Assert.Equal(0xE8, bytes[site.Offset]);
+            Assert.Equal(PatchSection.Va + 0x400 + stub, site.Offset + Patch.TextFileToVa + 5 + BitConverter.ToInt32(bytes, site.Offset + 1));
+            Assert.Equal([0x90, 0x90, 0x90], bytes[(site.Offset + 5)..(site.Offset + 8)]);
+        }
+    }
+
+    [Fact]
+    public void MagneticStubsCallStereographicsCorrection()
+    {
+        // correction's call to magneticCorrection, at .esrsz + 0x800 + 0x5A1.
+        var code = MagneticPatch.Patch.SectionCode;
+        Assert.Equal(0xE8, code[0x49]);
+        Assert.Equal(PatchSection.Va + 0xDA1, PatchSection.Va + 0x400 + 0x49 + 5 + BitConverter.ToInt32(code, 0x4A));
+    }
+
+    [Fact]
     public void WithoutFollowDragTheDragIsUntouched()
     {
         var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic);
