@@ -1,0 +1,23 @@
+# Builds and tests every component on each pull request and on main. Runs on main also keep the
+# EuroScope installer cache warm for pull requests and release jobs, which can read main's cache.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/euroscope-sdk
+      - uses: jdx/mise-action@v4
+      # In order: the patcher's projection test runs the plug-in's test program.
+      - run: mise run test
+      - run: mise run build:toolbar
+      - run: mise run build:patcher

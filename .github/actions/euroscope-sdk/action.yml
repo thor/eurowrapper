@@ -1,0 +1,23 @@
+name: EuroScope plug-in SDK
+description: >
+  Unpacks EuroScopePlugIn.h and EuroScopePlugInDll.lib from EuroScope's 3.2.3.2 installer, the only
+  place they ship, and points EUROSCOPE_DIR at them. The installer is cached between runs.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}\es.msi
+        key: EuroScopeSetup.3.2.3.2.msi
+    # An administrative install (/a) only unpacks the files; it installs nothing.
+    - shell: pwsh
+      run: |
+        if (-not (Test-Path "$env:RUNNER_TEMP\es.msi")) {
+          Invoke-WebRequest https://euroscope.hu/install/EuroScopeSetup.3.2.3.2.msi -OutFile "$env:RUNNER_TEMP\es.msi"
+        }
+        $hash = (Get-FileHash "$env:RUNNER_TEMP\es.msi").Hash
+        if ($hash -ne 'DE11BF2F62E47D8BDA7E6C54F49F24FD96E46DE37B0D2381E6020623C48CC7F1') { throw "Unexpected installer: $hash" }
+        Start-Process msiexec -Wait -ArgumentList '/a', "`"$env:RUNNER_TEMP\es.msi`"", '/qn', "TARGETDIR=`"$env:RUNNER_TEMP\es`""
+        $h = Get-ChildItem "$env:RUNNER_TEMP\es" -Recurse -Filter EuroScopePlugIn.h | Select-Object -First 1
+        if (-not $h) { throw 'EuroScopePlugIn.h not in the installer.' }
+        "EUROSCOPE_DIR=$($h.DirectoryName)" >> $env:GITHUB_ENV

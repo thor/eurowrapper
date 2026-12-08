@@ -18,6 +18,8 @@ jobs:
       patcher-tag: ${{ steps.release.outputs['patcher--tag_name'] }}
       toolbar-released: ${{ steps.release.outputs['toolbar--release_created'] }}
       toolbar-tag: ${{ steps.release.outputs['toolbar--tag_name'] }}
+      plugin-released: ${{ steps.release.outputs['plugin--release_created'] }}
+      plugin-tag: ${{ steps.release.outputs['plugin--tag_name'] }}
     steps:
       - uses: googleapis/release-please-action@v4
         id: release
@@ -54,5 +56,19 @@ jobs:
           dotnet publish src/EWLayout -c Release -o bin --nologo
         working-directory: toolbar
       - run: gh release upload "${{ needs.release-please.outputs.toolbar-tag }}" toolbar/bin/EWToolbar.exe toolbar/bin/EWLayout.exe --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  plugin:
+    needs: release-please
+    if: needs.release-please.outputs.plugin-released == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/euroscope-sdk
+      - uses: jdx/mise-action@v4
+      - run: mise run test:plugin
+      - run: mise run build
+      - run: gh release upload "${{ needs.release-please.outputs.plugin-tag }}" plugin/bin/EWPlugin.dll --clobber
         env:
           GH_TOKEN: ${{ github.token }}
