@@ -3,8 +3,8 @@ using static EWPatcher.Core.Patch;
 namespace EWPatcher.Core;
 
 /*
-  Magnetic headings by position, beyond the distance tool (docs/EuroScope.md, "Magnetic headings on
-  the distance tool"): 11 of the places that read the sector file's one variation, [sector+0C0h],
+  Magnetic headings by position, beyond the distance tool (docs/euroscope/magnetic.md):
+  11 of the places that read the sector file's one variation, [sector+0C0h],
   take StereographicPatch's magneticCorrection at the aircraft, the line or the window's centre
   instead. Each 8-byte instruction on [eax+0C0h] becomes `call <stub>` + 3 nops into
   caves/Magnetic.asm, kept in its own range of .esrsz (+0x400). Part of the Stereographic patch:

@@ -8,7 +8,7 @@ namespace ew {
 
 // EuroScope's status line: the command row, the chat lines and the handler tabs below the radar.
 // The values are the modes the patched EuroScope.exe takes (EWPatcher's HideableStatusLine patch,
-// patcher/src/EWPatcher.Core/HideableStatusLinePatch.cs; docs/EuroScope.md).
+// patcher/src/EWPatcher.Core/HideableStatusLinePatch.cs; docs/euroscope/status-line.md).
 enum class StatusLine : std::uintptr_t {
     Shown = 1,
     ChatOnly = 2,  // no command row; chat lines and tabs stay

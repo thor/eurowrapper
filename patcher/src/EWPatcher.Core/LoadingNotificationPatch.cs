@@ -3,7 +3,7 @@ using static EWPatcher.Core.Patch;
 namespace EWPatcher.Core;
 
 /*
-  EuroScope loads without covering the screen (docs/EuroScope.md, "The loading screen"). At startup
+  EuroScope loads without covering the screen (docs/euroscope/loading-screen.md). At startup
   it maximizes its dark main dialog and centres an 800x400 splash with the latest loading line in it.
   With the patch:
     1. The dialog stays hidden until MoveScreenToNewPosition has put it where the profile says: the

@@ -68,7 +68,7 @@ The stereographic patch fixes this in every EuroScope window: headings are true 
 
 With the plug-in loaded, magnetic headings come from the World Magnetic Model where they apply, instead of the sector file's one variation: in the distance tool, heading drags and popups, the simulator, magnetic north up, and for other plug-ins such as TopSky, whose headings and bearings use the variation at the aircraft or the starting point rather than the window's centre.
 
-The patch conflicts with plug-ins that hook the same map functions, and plug-ins that assume north is straight up draw slightly off. It hasn't been tested with TopSky yet. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
+The patch conflicts with plug-ins that hook the same map functions, and plug-ins that assume north is straight up draw slightly off. It hasn't been tested with TopSky yet. [docs/euroscope/stereographic.md](docs/euroscope/stereographic.md) explains how it works.
 
 ### Hiding the status line
 

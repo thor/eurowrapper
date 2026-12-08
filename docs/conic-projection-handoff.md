@@ -2,7 +2,7 @@
 
 The goal is a second globe-correct map projection in EWPatcher: Lambert conformal conic. It is the user's choice instead of the stereographic projection, never both. With it, every parallel is an arc centred on the true North Pole, and every meridian is a straight line through it. For example, the border north of Svalbard along 82° N should be drawn curved around the pole.
 
-Read `docs/EuroScope.md` first: "The map projection", "How the display area is set" and "EuroWrapper's stereographic projection". The stereographic patch is the template for everything below. Commits `291dff7` and `f4e25eb` are the latest changes to it.
+Read `docs/euroscope/projection.md` (with "How the display area is set") and `docs/euroscope/stereographic.md` first. The stereographic patch is the template for everything below. Commits `291dff7` and `f4e25eb` are the latest changes to it.
 
 ## The Svalbard border needs more than a projection
 
@@ -14,7 +14,7 @@ N082.00.00.000 E030.00.00.000 N082.00.00.000 E000.00.00.000 COLOR_AoRcenter1
 
 EuroScope projects the two end points and draws a straight line between them in the plane, so a projection alone never curves it. Midway, at 82° N 015° E, the straight line misses the parallel by 15.8 NM under a Lambert conic touching at 65° N, and 16.2 NM under the stereographic projection centred at 65° N 015° E.
 
-The stereographic patch already curves such lines: `curveAddCoord` adds points along the parallel between two points of the same latitude, as EuroScope builds the map (`docs/EuroScope.md`, "Lines along parallels"). It projects through the hooked entry points, so it works for Lambert as it is, once it moves with the re-centre code into a range both projections share (see [Exclusive patches](#exclusive-patches-in-the-patcher)). Under Lambert, every parallel is an arc around the pole, so the same points draw the border north of Svalbard as an arc around it. Lines meant as great circles are straight under neither projection; [Densifying lines](#densifying-lines) covers those.
+The stereographic patch already curves such lines: `curveAddCoord` adds points along the parallel between two points of the same latitude, as EuroScope builds the map (`docs/euroscope/stereographic.md`, "Lines along parallels"). It projects through the hooked entry points, so it works for Lambert as it is, once it moves with the re-centre code into a range both projections share (see [Exclusive patches](#exclusive-patches-in-the-patcher)). Under Lambert, every parallel is an arc around the pole, so the same points draw the border north of Svalbard as an arc around it. Lines meant as great circles are straight under neither projection; [Densifying lines](#densifying-lines) covers those.
 ## The projection
 
 Use a spherical Lambert conformal conic with one standard parallel, touching the sphere at the centre's latitude. The centre is `.dcenter`'s point, `refLat`/`refLon`, which the stereographic patch also uses:
@@ -84,7 +84,7 @@ The patcher only knows `Requires` (`Patch.cs`, `PatchSites.IsValid`). Two patche
    - and the shared `recentre`.
 
    It calls `LoadFromScreenCoord` through its patched entry, so it works for any projection centred on `refLat`/`refLon`. Recommended: move it into an internal patch of its own, "Recentre", in the free +0x400…+0x5FF. Recentre owns the release hook and the code. Stereographic and Lambert both require it, and FollowDrag requires it instead of Stereographic. Each patch still requires a single flag, and the UI ticks Recentre with either projection.
-   - The re-centre is about 0x179 bytes. Its only state, the time of the last re-centre, is the dword 0x5CFFFC in `.data`'s last page (`docs/EuroScope.md`, "The centre follows a drag").
+   - The re-centre is about 0x179 bytes. Its only state, the time of the last re-centre, is the dword 0x5CFFFC in `.data`'s last page (`docs/euroscope/follow-drag.md`).
 3. **The patcher window:** a choice of map (flat, stereographic, Lambert) instead of independent checkboxes. "Centre follows while dragging" is enabled with either projection. Add the new name to the `--apply` help in `App.xaml.cs`; the flags parse by name.
 
 A file patched by an earlier version reads as "patched differently" (`ImageKind.Modified`). `EuroScopeImage.ToOriginal` resets every known site, and Apply repairs it. Only the user has patched exes, so there is no compatibility to keep.
@@ -137,6 +137,6 @@ The rules are in `AGENTS.md`: ask before every live test that opens EuroScope wi
 3. The Lambert caves, `mise run caves`, and the patch with its `--exe … lambert` check.
 4. The plug-in's `ExeProjection`.
 5. The patcher window.
-6. `docs/EuroScope.md`, README and `docs/configuration.md` if settings change.
+6. The pages of `docs/euroscope/` the change concerns (its README says which), README and `docs/configuration.md` if settings change.
 7. A live test in a sandbox.
 8. Densification, as its own piece of work, with the user's choice of where it happens.

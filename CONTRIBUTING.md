@@ -12,7 +12,7 @@ Each tool has its own top-level folder and its own build:
 | `toolbar/plugin/` | C++: the EuroScope plug-in `EWPlugin.dll`, built by `toolbar\plugin\build.ps1`. It ships with the toolbar, in the same release and under the same version. |
 | `patcher/` | C# (.NET 10): `EWPatcher.exe`, which patches `EuroScope.exe`. Its machine-code sources are in `patcher/caves`. |
 | `logo/` | SVG sources of the logos; `mise run logo` renders the committed `.png` and `.ico` files. |
-| `docs/` | [EuroScope.md](docs/EuroScope.md): how EuroScope behaves, what its machine code showed, and how the patches work. |
+| `docs/` | [euroscope/](docs/euroscope/README.md): how EuroScope behaves, what its machine code showed, and how the patches work, one page per task. |
 
 [AGENTS.md](AGENTS.md) has the code style, known pitfalls, and how to test safely next to a running EuroScope session. Read it before your first change.
 

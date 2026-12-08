@@ -4,7 +4,7 @@ namespace EWPatcher.Core;
 
 /*
   A status line (command row, chat lines, handler tabs) the EW plug-in can hide per window, on top
-  of BorderlessPatch; docs/EuroScope.md has the analysis and the live test.
+  of BorderlessPatch; docs/euroscope/status-line.md has the analysis and the live test.
     1. A mode dword at 0x5CFE20, past .data's VirtualSize, which grows to claim it: 0 or 1 shows the
        status line, 2 hides the command row, 3 hides all of it. It starts at 0, so EuroScope looks
        unpatched until a plug-in asks.

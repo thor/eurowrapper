@@ -8,7 +8,7 @@
 ; pending Refresh) draws it for that current area and blits it at (0, 0), but leaves the offset as it
 ; was, so every later paint of the drag puts the map that offset away from the drawings. FollowDrag's
 ; re-centres redraw the map during the drag, one mouse move after they reset the offset: the drawings
-; were 7-9 px off the map until the next re-centre (docs/EuroScope.md, "The centre follows a drag").
+; were 7-9 px off the map until the next re-centre (docs/euroscope/follow-drag.md).
 ;
 ; rebaseDrag runs where EuroScope's view starts drawing a new bitmap, in its override of
 ; CChxView::DrawSpecialElementsOnBitmapBeforeMap (0x43BDE0, ECX = the view): during a drag it moves

@@ -12,7 +12,7 @@ namespace ew {
 
 namespace {
 
-// EuroScope 3.2.3.2; docs/EuroScope.md has the whole picture. RVAs (the image prefers base 0x400000):
+// EuroScope 3.2.3.2; docs/euroscope/stereographic.md has the whole picture. RVAs (the image prefers base 0x400000):
 //   0x40700 CEuroScopeCoord::GetAsChxCoord: x = (lon - refLon) * kx, y = (lat - refLat) * ky.
 //   0x40940 CEuroScopeCoord::LoadFromScreenCoord: the inverse.
 //   refLon @0x1BF8B0 and refLat @0x1BF8B8, set by UseAsReference (.dcenter, sector and ASR loading).

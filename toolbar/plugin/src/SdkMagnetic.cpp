@@ -14,7 +14,7 @@ namespace ew {
 
 namespace {
 
-// EuroScopePlugInDll.dll 3.2.3.2, preferred base 0x10000000 (docs/EuroScope.md, the variation sites).
+// EuroScopePlugInDll.dll 3.2.3.2, preferred base 0x10000000 (docs/euroscope/magnetic.md, the variation sites).
 // The global at 0x106D4 is EuroScope's CPlugInHandler; slot 0 of its vtable gives the variation, the
 // window centre's under the Stereographic patch. The absolute address of that global moves with the
 // DLL.

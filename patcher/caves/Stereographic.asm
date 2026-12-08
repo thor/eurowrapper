@@ -2,7 +2,7 @@
 ; `mise run caves` assembles this file and prints the bytes StereographicPatch.cs carries; it refuses
 ; output that needs relocations, since the patch section has none.
 ;
-; Both caves replace a CEuroScopeCoord member (docs/EuroScope.md, "The map projection"); the patch
+; Both caves replace a CEuroScopeCoord member (docs/euroscope/projection.md); the patch
 ; puts `jmp` to them over the first bytes of each, so they run with the original's stack and
 ; registers: __thiscall, `this` in ECX, one pointer on the stack, `ret 4`.
 ;   GetAsChxCoord       0x440700: lat/lon -> map plane (NM east and north of the centre)
@@ -14,7 +14,7 @@
 ; The x87 does the trigonometry (fsincos, fpatan), so nothing is imported.
 ;
 ; When a drag of the map ends, the centre moves so that the grabbed point stays under the cursor
-; (docs/EuroScope.md, "The centre follows a drag"): followRelease runs .dcenter's sequence on the
+; (docs/euroscope/follow-drag.md): followRelease runs .dcenter's sequence on the
 ; centre findCentre gives, before the release's redraw.
 
 .686

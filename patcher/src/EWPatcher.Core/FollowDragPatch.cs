@@ -3,8 +3,8 @@ using static EWPatcher.Core.Patch;
 namespace EWPatcher.Core;
 
 /*
-  The stereographic centre follows the view while the map is dragged (docs/EuroScope.md, "The
-  centre follows a drag"): the drag's mouse move, after it has shifted the bitmap, jumps to
+  The stereographic centre follows the view while the map is dragged
+  (docs/euroscope/follow-drag.md): the drag's mouse move, after it has shifted the bitmap, jumps to
   followDrag in StereographicPatch's code, which re-centres at most every 100 ms. Without this
   patch that code is never reached and the centre moves only on release.
 

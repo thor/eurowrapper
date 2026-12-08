@@ -1,6 +1,6 @@
 ; Magnetic headings by position: the sector file's one variation ([sector+0C0h], from [INFO]) replaced
 ; by Stereographic.asm's magneticCorrection at the position each heading concerns, in 11 of the places
-; EuroScope 3.2.3.2 reads it (docs/EuroScope.md, "Magnetic headings on the distance tool"). Part of
+; EuroScope 3.2.3.2 reads it (docs/euroscope/magnetic.md). Part of
 ; EWPatcher's Stereographic patch, in its own range of the patch section; `mise run caves` assembles
 ; it and prints the bytes MagneticPatch.cs carries.
 ;

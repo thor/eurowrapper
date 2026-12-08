@@ -3,8 +3,8 @@ using static EWPatcher.Core.Patch;
 namespace EWPatcher.Core;
 
 /*
-  The map drawn with a stereographic projection centred on the .dcenter point (docs/EuroScope.md,
-  "EuroWrapper's stereographic projection"). CEuroScopeCoord::GetAsChxCoord (0x440700) and
+  The map drawn with a stereographic projection centred on the .dcenter point
+  (docs/euroscope/stereographic.md). CEuroScopeCoord::GetAsChxCoord (0x440700) and
   LoadFromScreenCoord (0x440940) are the only functions that turn positions into the map plane
   and back; each starts with a jmp to caves/Stereographic.asm, kept in .esrsz (PatchSection) at
   +0x800. The 5-byte jumps stay clear of the relocated operands further into both functions, and

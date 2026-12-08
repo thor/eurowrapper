@@ -3,7 +3,7 @@
 ; refuses output that needs relocations, since the patch section has none.
 ;
 ; At startup EuroScope maximizes its main dialog (a dark full-screen window) and centres an 800x400
-; splash in it, which shows the latest loading line (docs/EuroScope.md, "The loading screen"). The
+; splash in it, which shows the latest loading line (docs/euroscope/loading-screen.md). The
 ; patch keeps the dialog hidden until it is in place, and makes the splash a small window in the
 ; lower-right corner of the work area, above any other EuroScope's that is loading. The patch's
 ; in-place sites (LoadingNotificationPatch.cs) call these caves in place of three calls:

@@ -32,7 +32,7 @@ The user runs their own EuroScope instances and their own EW session (toolbar, E
 
 ## How EuroScope works
 
-Read `docs/EuroScope.md` before changing how EW windows are started, framed, centred or projected, or which settings files they get, or the patches. It holds what testing and EuroScope's machine code showed. Add new findings there.
+Before changing how EW windows are started, framed, centred or projected, or which settings files they get, or the patches, read the page of `docs/euroscope/` that its index, `docs/euroscope/README.md`, names for the task. The pages hold what testing and EuroScope's machine code showed. Add new findings where the index says.
 
 ## Code style
 
