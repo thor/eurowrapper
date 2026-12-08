@@ -23,15 +23,14 @@ EuroWrapper helps a VATSIM controller who works several airports at once in Euro
 
 - Windows, ideally with an ultrawide monitor. EuroWrapper uses your widest monitor.
 - EuroScope 3.2.3.2, with a profile that has a sector file.
+- The EuroWrapper plug-in, for framing that survives resizing, a hideable status line and magnetic headings by position.
 - The .NET 10 Desktop Runtime. Windows offers to download it the first time you open a program that needs it.
 
 ## Setup
 
-1. **Download.** From the [releases page](https://github.com/thor/eurowrapper/releases), download `EWToolbar.exe` and `EWLayout.exe` from the latest toolbar release, `EWPlugin.dll` from the latest plugin release, and `EWPatcher.exe` from the latest patcher release. Put the toolbar and `EWLayout.exe` in one folder.
+1. **Download.** From the [releases page](https://github.com/thor/eurowrapper/releases), download `EWToolbar.exe` and `EWLayout.exe` from the latest toolbar release, `EWPlugin.dll` from the latest plugin release, and `EWPatcher.exe` from the latest patcher release. Put the first three in one folder.
 
-2. **Add the plug-in.** Put `EWPlugin.dll` next to `EWToolbar.exe`. The toolbar loads it into its own windows only. Without it, framing is slower and doesn't survive resizing, you can't hide the status line, and magnetic headings use the sector file's one variation.
-
-3. **Patch EuroScope.** Close EuroScope and open `EWPatcher.exe`. If EuroScope isn't in `C:\Program Files (x86)\EuroScope`, pick its `EuroScope.exe`. Tick the patches you want, press Apply and approve the administrator prompt. The patches apply to every EuroScope you start, not only EuroWrapper's:
+2. **Patch EuroScope.** Close EuroScope and open `EWPatcher.exe`. If EuroScope isn't in `C:\Program Files (x86)\EuroScope`, pick its `EuroScope.exe`. Tick the patches you want, press Apply and approve the administrator prompt. The patches apply to every EuroScope you start, not only EuroWrapper's:
    - **Borderless window** lets EuroScope's window take any size, and stretches EuroScope's own toolbar with it. EuroWrapper's windows need it to look right.
    - **Hideable status line** lets the plug-in hide the status line below airport windows. It needs Borderless window. Other windows look unchanged.
    - **Stereographic projection** draws a globe-correct map instead of a flat one (see [Globe-correct map](#globe-correct-map)).
@@ -42,7 +41,7 @@ EuroWrapper helps a VATSIM controller who works several airports at once in Euro
 
    <img src="docs/images/patcher.png" alt="EWPatcher on an unpatched EuroScope, offering the Borderless window patch" width="420">
 
-4. **Choose your profile.** Open `EWToolbar.exe`. The first time, it asks which EuroScope profile its windows start from. It takes the sector file and ASRs from that profile. To give airport windows a ground ASR, see [Configuration](#configuration).
+3. **Choose your profile.** Open `EWToolbar.exe`. The first time, it asks which EuroScope profile its windows start from. It takes the sector file and ASRs from that profile. To give airport windows a ground ASR, see [Configuration](#configuration).
 
 ## Everyday use
 
@@ -55,7 +54,7 @@ Start `EWToolbar.exe`. It sits at the top of the screen as a small **EW** button
 - **Press Apply** to make the windows match your list.
 - **Press × at the right end** to close every EuroWrapper window and the toolbar.
 
-Airport colours show what Apply will do: white windows are open, amber ones open, and red, struck-through ones close (press + to keep one).
+Airport colours show what Apply will do: white stays open, amber opens, and red closes (press + to keep it).
 
 The right-click menu turns the radar window on or off, switches between *Fill* and *Compact*, centres airports on their reference point instead of framing their layout, and hides the airport status line. It also docks the toolbar above the radar window, links to this repository, and closes the windows or the toolbar. EuroWrapper never closes the radar window itself, as EuroScope may want to save a session recording or settings: close it yourself first.
 
@@ -65,7 +64,11 @@ EuroWrapper remembers your airports and choices between sessions.
 
 EuroScope draws the map flat, so it stretches the map east–west the further you are from its centre point. With the centre at Oslo Gardermoen, a heading at Tromsø is drawn 10° off and the airspace there is 43% too wide.
 
-The stereographic patch fixes this in every EuroScope window: headings are true and circles stay circles. North tilts slightly away from the centre point, as on a real radar display. When you let go of a drag, the centre point moves to the middle of the window, so north is straight up where you look; with **Centre follows while dragging**, it also moves during the drag, about ten times a second, at some cost to smoothness. Lines along a parallel, such as the border north of Svalbard along 82° N, curve with it, as they lay along the parallel on the flat map. With the EuroWrapper plug-in loaded, magnetic headings come from the World Magnetic Model at the position they concern, instead of the sector file's one variation. That covers the distance tool (each end of the line), headings dragged from an aircraft, the heading popup, the simulator's tags, messages and typed headings, and, at the window's centre, magnetic north up and the variation other plug-ins ask EuroScope for. It conflicts with plug-ins that hook the same map functions, and plug-ins that assume north is straight up draw slightly off. It hasn't been tested with TopSky yet. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
+The stereographic patch fixes this in every EuroScope window: headings are true and circles stay circles. North tilts slightly away from the centre point, as on a real radar display. When you let go of a drag, the centre point moves to the middle of the window, so north is straight up where you look; with **Centre follows while dragging**, it also moves during the drag, about ten times a second, at some cost to smoothness. Lines along a parallel, such as the border north of Svalbard along 82° N, curve with it, as they lay along the parallel on the flat map.
+
+With the plug-in loaded, magnetic headings come from the World Magnetic Model where they apply, instead of the sector file's one variation: in the distance tool, heading drags and popups, the simulator, magnetic north up, and for other plug-ins.
+
+The patch conflicts with plug-ins that hook the same map functions, and plug-ins that assume north is straight up draw slightly off. It hasn't been tested with TopSky yet. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
 
 ### Hiding the status line
 

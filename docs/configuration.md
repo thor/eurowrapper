@@ -65,4 +65,4 @@ All in your profile's folder, all starting with `EW`:
 
 - `EW\airports.txt` (your airport list) and `EW\state.json` (the toolbar's choices), kept between runs,
 - `EW\<ICAO>.prf` and `EW\main.prf`, a profile per window, rewritten on every Apply,
-- `EW\` beside your ASRs and settings files: an ASR per airport and copies of your settings files, and `EW\EWPlugin.dll` in the profile's folder, rewritten on every Apply.
+- `EW\` beside your ASRs and settings files: an ASR per airport and copies of your settings files, and `EW\EWPlugin.dll` in the profile's folder, rewritten on every Apply. Only EW's windows load it; your own profiles don't.
