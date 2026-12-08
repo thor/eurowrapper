@@ -5,26 +5,26 @@
 
 ### Features
 
-* **Patch EuroScope 3.2.3.2 in a few clicks.**
+* **patcher:** patch EuroScope 3.2.3.2 in a few clicks ([c407a5d](https://github.com/thor/eurowrapper/commit/c407a5dcb131685de4675fc07d1085150298aba5))
 
   Tick the patches you want and press Apply. EWPatcher keeps your original as `EuroScope.exe.orig`, and unticking everything puts it back.
 
-* **Borderless window: size EuroScope any way you like.**
+* **patcher:** borderless window: size EuroScope any way you like ([c407a5d](https://github.com/thor/eurowrapper/commit/c407a5dcb131685de4675fc07d1085150298aba5))
 
   Give each airport a window that fits its place on your screen exactly, with EuroScope's toolbar stretching along.
 
-* **Hideable status line: give the airport the room the command row takes.**
+* **patcher:** hideable status line: give the airport the room the command row takes ([c407a5d](https://github.com/thor/eurowrapper/commit/c407a5dcb131685de4675fc07d1085150298aba5))
 
   With the EuroWrapper plug-in, airport windows can drop the command row or the whole status line. Your other windows look as they always did.
 
-* **Stereographic projection: a map that stays true far from its centre.**
+* **patcher:** stereographic projection: a map that stays true far from its centre ([c407a5d](https://github.com/thor/eurowrapper/commit/c407a5dcb131685de4675fc07d1085150298aba5))
 
   Work Tromsø in a window centred on Gardermoen, and headings, distances and circles stay right. Let go of a drag and the centre moves to where you are looking; tick *Centre follows while dragging* to have it follow during the drag too.
 
-* **Magnetic headings for where the aircraft actually is.**
+* **patcher:** magnetic headings for where the aircraft actually is ([c407a5d](https://github.com/thor/eurowrapper/commit/c407a5dcb131685de4675fc07d1085150298aba5))
 
   With the stereographic patch and the EuroWrapper plug-in, the distance tool, heading drags and popups, the simulator and magnetic north up use the variation at each position instead of one value for the whole sector file.
 
-* **Loading notification: keep working while EuroScope starts.**
+* **patcher:** loading notification: keep working while EuroScope starts ([c407a5d](https://github.com/thor/eurowrapper/commit/c407a5dcb131685de4675fc07d1085150298aba5))
 
   EuroScope shows its progress in a small corner notification instead of covering your screen, and each window appears when it's ready.
