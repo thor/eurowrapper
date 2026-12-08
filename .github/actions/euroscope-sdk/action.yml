@@ -18,11 +18,9 @@ runs:
         $hash = (Get-FileHash "$env:RUNNER_TEMP\es.msi").Hash
         if ($hash -ne 'DE11BF2F62E47D8BDA7E6C54F49F24FD96E46DE37B0D2381E6020623C48CC7F1') { throw "Unexpected installer: $hash" }
         Start-Process msiexec -Wait -ArgumentList '/a', "`"$env:RUNNER_TEMP\es.msi`"", '/qn', "TARGETDIR=`"$env:RUNNER_TEMP\es`""
-        # The SDK also lands in the user's PlugIn folder; the program folder has EuroScope.exe too,
-        # which the patcher tests read.
-        $dir = Get-ChildItem "$env:RUNNER_TEMP\es" -Recurse -Filter EuroScope.exe |
-          ForEach-Object DirectoryName |
-          Where-Object { (Test-Path "$_\EuroScopePlugIn.h") -and (Test-Path "$_\EuroScopePlugInDll.lib") } |
-          Select-Object -First 1
-        if (-not $dir) { throw 'No folder in the installer holds EuroScope.exe and the plug-in SDK.' }
+        # The installer puts EuroScope.exe in the program folder but the SDK in the user's PlugIn
+        # folder; the patcher tests read EuroScope.exe from EUROSCOPE_DIR, so it joins the SDK.
+        $dir = "$env:RUNNER_TEMP\es\User's Application Data Folder\EuroScope\PlugIn"
+        foreach ($f in 'EuroScopePlugIn.h', 'EuroScopePlugInDll.lib') { if (-not (Test-Path "$dir\$f")) { throw "$f not in $dir." } }
+        Copy-Item "$env:RUNNER_TEMP\es\EuroScope.exe" $dir
         "EUROSCOPE_DIR=$dir" >> $env:GITHUB_ENV
