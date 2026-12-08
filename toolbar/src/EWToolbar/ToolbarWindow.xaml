@@ -107,6 +107,7 @@
                     </MenuItem>
                     <Separator />
                     <MenuItem Header="Dock above main window" Click="Dock_Click" />
+                    <MenuItem Header="EuroWrapper on GitHub" Click="Repository_Click" />
                     <MenuItem Header="Exit toolbar (windows stay open)" Click="Exit_Click" />
                     <MenuItem Header="Close all EW windows and exit" Command="{Binding CloseAllAndExitCommand}" />
                 </ContextMenu>

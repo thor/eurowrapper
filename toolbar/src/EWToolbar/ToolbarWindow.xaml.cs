@@ -91,6 +91,9 @@ public partial class ToolbarWindow : Window
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
 
+    private void Repository_Click(object sender, RoutedEventArgs e) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/thor/eurowrapper") { UseShellExecute = true });
+
     private void Grip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _pressedAt = e.GetPosition(Grip);
