@@ -3,17 +3,22 @@ using EWPatcher.Core;
 namespace EWPatcher.Tests;
 
 /// <summary>
-/// The installed EuroScope.exe, normalised to the original 3.2.3.2 bytes in memory. It is only
-/// read; tests that write work on copies in a temp folder.
+/// The installed EuroScope.exe, or the one in EUROSCOPE_DIR (CI unpacks the installer there),
+/// normalised to the original 3.2.3.2 bytes in memory. It is only read; tests that write work on
+/// copies in a temp folder.
 /// </summary>
 internal static class RealImage
 {
+    private static readonly string ExePath = Environment.GetEnvironmentVariable("EUROSCOPE_DIR") is { Length: > 0 } dir
+        ? Path.Combine(dir, "EuroScope.exe")
+        : PatchFile.DefaultPath;
+
     private static readonly Lazy<byte[]?> Original = new(() =>
-        File.Exists(PatchFile.DefaultPath) ? EuroScopeImage.ToOriginal(File.ReadAllBytes(PatchFile.DefaultPath)) : null);
+        File.Exists(ExePath) ? EuroScopeImage.ToOriginal(File.ReadAllBytes(ExePath)) : null);
 
     public static byte[] Require()
     {
-        Assert.SkipWhen(Original.Value is null, $"Needs EuroScope 3.2.3.2 at {PatchFile.DefaultPath}.");
+        Assert.SkipWhen(Original.Value is null, $"Needs EuroScope 3.2.3.2 at {ExePath}.");
         return Original.Value!;
     }
 }
