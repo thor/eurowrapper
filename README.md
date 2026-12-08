@@ -27,9 +27,9 @@ EuroWrapper helps a VATSIM controller who works several airports at once in Euro
 
 ## Setup
 
-1. **Download.** From the [releases page](https://github.com/thor/eurowrapper/releases), download `EWToolbar.exe` and `EWLayout.exe` from the latest toolbar release, and `EWPatcher.exe` from the latest patcher release. Put the toolbar and `EWLayout.exe` in one folder.
+1. **Download.** From the [releases page](https://github.com/thor/eurowrapper/releases), download `EWToolbar.exe` and `EWLayout.exe` from the latest toolbar release, `EWPlugin.dll` from the latest plugin release, and `EWPatcher.exe` from the latest patcher release. Put the toolbar and `EWLayout.exe` in one folder.
 
-2. **Add the plug-in.** Put `EWPlugin.dll` next to `EWToolbar.exe`. The releases don't include it yet; [CONTRIBUTING.md](CONTRIBUTING.md) shows how to build it. The toolbar loads it into its own windows only. Without it, framing is slower and doesn't survive resizing, and you can't hide the status line.
+2. **Add the plug-in.** Put `EWPlugin.dll` next to `EWToolbar.exe`. The toolbar loads it into its own windows only. Without it, framing is slower and doesn't survive resizing, you can't hide the status line, and magnetic headings use the sector file's one variation.
 
 3. **Patch EuroScope.** Close EuroScope and open `EWPatcher.exe`. If EuroScope isn't in `C:\Program Files (x86)\EuroScope`, pick its `EuroScope.exe`. Tick the patches you want, press Apply and approve the administrator prompt. The patches apply to every EuroScope you start, not only EuroWrapper's:
    - **Borderless window** lets EuroScope's window take any size, and stretches EuroScope's own toolbar with it. EuroWrapper's windows need it to look right.
@@ -57,7 +57,7 @@ Start `EWToolbar.exe`. It sits at the top of the screen as a small **EW** button
 
 Airport colours show what Apply will do: white windows are open, amber ones open, and red, struck-through ones close (press + to keep one).
 
-The right-click menu turns the radar window on or off, switches between *Fill* and *Compact*, centres airports on their reference point instead of framing their layout, and hides the airport status line. It also docks the toolbar above the radar window, and closes the windows or the toolbar. EuroWrapper never closes the radar window itself, as EuroScope may want to save a session recording or settings: close it yourself first.
+The right-click menu turns the radar window on or off, switches between *Fill* and *Compact*, centres airports on their reference point instead of framing their layout, and hides the airport status line. It also docks the toolbar above the radar window, links to this repository, and closes the windows or the toolbar. EuroWrapper never closes the radar window itself, as EuroScope may want to save a session recording or settings: close it yourself first.
 
 EuroWrapper remembers your airports and choices between sessions.
 
@@ -100,7 +100,7 @@ EuroWrapper reads `EW\settings.json` in your EuroScope folder (`%APPDATA%\EuroSc
 
 ## How it works
 
-EuroWrapper measures each airport in your sector file and works out the largest scale at which every airport fits beside the radar window. It writes a profile and an ASR for each window, starts EuroScope with them, and frames each window through the plug-in. Every file it writes starts with `EW` and sits in your profile's folder; it rewrites them on every Apply.
+EuroWrapper measures each airport in your sector file and works out the largest scale at which every airport fits beside the radar window. It writes a profile and an ASR for each window, starts EuroScope with them, and frames each window through the plug-in. It keeps every file it writes in `EW` folders, beside your profile and beside your ASRs and settings files, and rewrites them on every Apply.
 
 ## Troubleshooting
 
@@ -110,7 +110,6 @@ EuroWrapper measures each airport in your sector file and works out the largest 
 - **EuroScope's toolbar doesn't stretch with the window.** Apply the Borderless window patch.
 - **The patcher says the file isn't EuroScope 3.2.3.2.** EuroScope was updated or reinstalled. Install 3.2.3.2 again, then patch it.
 - **You want to see what the plug-in is doing.** Type `.ew status` in an airport window and open its EuroWrapper chat tab.
-- **EuroScope logs that it can't write `ipaddr.txt`.** That's harmless: EuroWrapper runs EuroScope without administrator rights.
 
 ## Contributing
 
