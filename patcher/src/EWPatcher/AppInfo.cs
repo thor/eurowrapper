@@ -6,6 +6,7 @@ namespace EWPatcher;
 internal static class AppInfo
 {
     public const string Name = "EuroWrapper Patcher";
+    public const string Repository = "https://github.com/thor/eurowrapper";
 
     // The SDK appends "+<commit>" to the informational version when it builds from a git checkout.
     private static readonly string Informational =

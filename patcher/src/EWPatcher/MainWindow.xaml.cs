@@ -147,6 +147,12 @@ public partial class MainWindow : Window
 
     private void Info_Click(object sender, RoutedEventArgs e) => InfoPopup.IsOpen = !InfoPopup.IsOpen;
 
+    private void Repository_Click(object sender, RoutedEventArgs e)
+    {
+        InfoPopup.IsOpen = false;
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AppInfo.Repository) { UseShellExecute = true });
+    }
+
     private void Browse_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog

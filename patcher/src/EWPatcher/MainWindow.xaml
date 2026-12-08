@@ -49,6 +49,9 @@
                         <TextBlock Text="EuroWrapper Patcher" Style="{DynamicResource BodyStrongTextBlockStyle}" />
                         <TextBlock x:Name="VersionText" Margin="0,4,0,0" />
                         <TextBlock x:Name="BuildText" Margin="0,8,0,0" Style="{StaticResource Secondary}" FontSize="12" />
+                        <TextBlock Margin="0,8,0,0">
+                            <Hyperlink Click="Repository_Click">github.com/thor/eurowrapper</Hyperlink>
+                        </TextBlock>
                     </StackPanel>
                 </Border>
             </Popup>
