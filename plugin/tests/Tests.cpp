@@ -495,6 +495,129 @@ void exeMagneticHeadings(std::uint32_t base) {
     removeMagneticModel(base);
     expect(correction(&sector, &line.a) == -4, "removed, the sector's variation again");
 }
+
+// What caves/Magnetic.asm's `correction` left in XMM0 to XMM7 and EAX, and whether it kept EBX, ECX,
+// EDX, ESI and EDI. Called as a stub calls it: the parameter pushed, the position in EAX, and XMM n
+// holding 8 + n.
+struct AfterCorrection {
+    std::array<double, 8> xmm;
+    std::uint32_t eax;
+    bool keptOthers;
+};
+AfterCorrection callCorrection(std::uint32_t entry, std::uint32_t parameter, const void* position) {
+    std::array<double, 8> in{8, 9, 10, 11, 12, 13, 14, 15};
+    AfterCorrection out{};
+    double* const inXmm = in.data();
+    double* const outXmm = out.xmm.data();
+    std::uint32_t eaxAfter = 0;
+    std::uint32_t kept = 0;
+    __asm {
+        mov   eax, inXmm
+        movsd xmm0, qword ptr [eax]
+        movsd xmm1, qword ptr [eax+8]
+        movsd xmm2, qword ptr [eax+16]
+        movsd xmm3, qword ptr [eax+24]
+        movsd xmm4, qword ptr [eax+32]
+        movsd xmm5, qword ptr [eax+40]
+        movsd xmm6, qword ptr [eax+48]
+        movsd xmm7, qword ptr [eax+56]
+        push  ebx
+        push  esi
+        push  edi
+        mov   ebx, 0B0B0B0B0h
+        mov   ecx, 0C0C0C0C0h
+        mov   edx, 0D0D0D0D0h
+        mov   esi, 51515151h
+        mov   edi, 0D1D1D1D1h
+        push  parameter
+        mov   eax, position
+        call  entry
+        mov   eaxAfter, eax
+        xor   eax, eax
+        cmp   ebx, 0B0B0B0B0h
+        jne   changed
+        cmp   ecx, 0C0C0C0C0h
+        jne   changed
+        cmp   edx, 0D0D0D0D0h
+        jne   changed
+        cmp   esi, 51515151h
+        jne   changed
+        cmp   edi, 0D1D1D1D1h
+        jne   changed
+        inc   eax
+    changed:
+        mov   kept, eax
+        pop   edi
+        pop   esi
+        pop   ebx
+        mov   eax, outXmm
+        movsd qword ptr [eax], xmm0
+        movsd qword ptr [eax+8], xmm1
+        movsd qword ptr [eax+16], xmm2
+        movsd qword ptr [eax+24], xmm3
+        movsd qword ptr [eax+32], xmm4
+        movsd qword ptr [eax+40], xmm5
+        movsd qword ptr [eax+48], xmm6
+        movsd qword ptr [eax+56], xmm7
+    }
+    out.eax = eaxAfter;
+    out.keptOthers = kept != 0;
+    return out;
+}
+
+// A position report as EuroScope keeps it in flight plans (+0E0h), reports (+08h) and simulated
+// aircraft (+360h): its position at +10h, its true heading at +48h.
+struct FakeReport {
+    std::byte unused[0x10];
+    EuroScopeCoord at;
+    std::byte unusedToo[0x20];
+    double heading;
+};
+static_assert(offsetof(FakeReport, at) == 0x10 && offsetof(FakeReport, heading) == 0x48);
+
+// The Stereographic patch's hooks in caves/Magnetic.asm: two of EuroScope's own functions that read
+// the variation, called as their callers call them, and the shared `correction` as each stub calls it.
+void exeMagneticSites(std::uint32_t base) {
+    std::array<double, 0x100 / sizeof(double)> sector{};
+    sector[0xC0 / sizeof(double)] = -4;
+    auto* const activeSector = reinterpret_cast<const void**>(base + 0x1C79F4);
+    *activeSector = sector.data();
+    *reinterpret_cast<double*>(base + 0x1BF8B0) = 15;  // the window's centre, as .dcenter sets it
+    *reinterpret_cast<double*>(base + 0x1BF8B8) = 65;
+    expect(installMagneticModel(base, fakeMagneticModel), "the patched exe takes a model");
+
+    using Getter = double(__thiscall*)(const void*);
+    const auto reportHeading = reinterpret_cast<Getter>(base + 0xA4730);
+    FakeReport report{};
+    report.at = {10, 60, true};
+    report.heading = 100;
+    expect(close(reportHeading(&report), 106), "a report's magnetic heading: the model at the report");
+    report.at.valid = false;
+    expect(reportHeading(&report) == 96, "an invalid report falls back to the sector's variation");
+    const auto pluginVariation = reinterpret_cast<Getter>(base + 0x98220);
+    expect(close(pluginVariation(nullptr), 6.5), "the plug-ins' variation: the model at the window's centre");
+
+    const std::uint32_t entry = base + 0x38D000 + 0x400;
+    const EuroScopeCoord at{10, 60, true};
+    const auto check = [&](std::uint32_t parameter, const void* position, int changed, double want, std::string_view what) {
+        const AfterCorrection after = callCorrection(entry, parameter, position);
+        for (int n = 0; n < 8; ++n) {
+            const double expected = n == changed ? want : 8 + n;
+            expect(close(after.xmm[n], expected), std::format("{}: XMM{} is {}, want {}", what, n, after.xmm[n], expected));
+        }
+        expect(after.eax == reinterpret_cast<std::uintptr_t>(sector.data()), std::format("{}: EAX is the sector again", what));
+        expect(after.keptOthers, std::format("{}: the other registers are kept", what));
+    };
+    check(5 * 16 + 1, &at, 5, 13 + 6, "added to XMM5");
+    check(1 * 16 + 2, &at, 1, 9 - 6, "subtracted from XMM1");
+    check(7 * 16 + 0, nullptr, 7, -4, "no position: the sector's variation into XMM7");
+    check(0 * 16 + 0, reinterpret_cast<const void*>(1), 0, 6.5, "the window's centre into XMM0");
+
+    removeMagneticModel(base);
+    expect(pluginVariation(nullptr) == 356, "without a model, the sector's variation, 0 to 360");
+    check(3 * 16 + 1, &at, 3, 11 - 4, "without a model, the sector's variation added to XMM3");
+    *activeSector = nullptr;
+}
 // Runs the projection functions of a EuroScope.exe copy the patcher wrote (patcher/tests run this),
 // through the entry points EuroScope's own callers use, against the plug-in's projection.
 void exeProjectionMatches(const std::wstring& path, ExeProjection::Kind expected) {
@@ -562,6 +685,7 @@ void exeProjectionMatches(const std::wstring& path, ExeProjection::Kind expected
     if (expected == ExeProjection::Kind::Stereographic) {
         exeCurvesParallels(base, toPlane, fromPlane);
         exeMagneticHeadings(base);
+        exeMagneticSites(base);
     } else {
         expect(!installMagneticModel(base, fakeMagneticModel), "an exe without the patch keeps its sector variation");
     }
