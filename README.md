@@ -28,7 +28,7 @@ EuroWrapper helps a VATSIM controller who works several airports at once in Euro
 
 ## Setup
 
-1. **Download.** From the [releases page](https://github.com/thor/eurowrapper/releases), download `EWToolbar.exe` and `EWLayout.exe` from the latest toolbar release, `EWPlugin.dll` from the latest plugin release, and `EWPatcher.exe` from the latest patcher release. Put the first three in one folder.
+1. **Download.** From the [releases page](https://github.com/thor/eurowrapper/releases), download `EWToolbar.exe`, `EWLayout.exe` and `EWPlugin.dll` from the latest toolbar release, and `EWPatcher.exe` from the latest patcher release. Put all four in one folder: the toolbar keeps them up to date there (see [Updates](#updates)).
 
 2. **Patch EuroScope.** Close EuroScope and open `EWPatcher.exe`. If EuroScope isn't in `C:\Program Files (x86)\EuroScope`, pick its `EuroScope.exe`. Tick the patches you want, press Apply and approve the administrator prompt. The patches apply to every EuroScope you start, not only EuroWrapper's:
    - **Borderless window** lets EuroScope's window take any size, and stretches EuroScope's own toolbar with it. EuroWrapper's windows need it to look right.
@@ -86,6 +86,15 @@ EWLayout.exe --plan ENGM ENBR # print the layout without opening anything
 ```
 
 `EWLayout.exe --help` lists every option.
+
+### Updates
+
+Each time it starts, the toolbar asks GitHub whether a newer toolbar or patcher is out. If one is, a dot appears on **EW** and the right-click menu offers the update:
+
+- **Update toolbar** downloads the new `EWToolbar.exe`, `EWLayout.exe` and `EWPlugin.dll` and restarts the toolbar. Open EuroWrapper windows stay open and keep the plug-in they loaded until you close them.
+- **Update EWPatcher** downloads the new `EWPatcher.exe` beside the toolbar. Open it with EuroScope closed to apply your patches again. If you keep the patcher in another folder, the toolbar can't tell which version you have, and the menu offers **Get EWPatcher** without the dot.
+
+Each file is checked against the checksum GitHub publishes for it before anything is replaced; if a download fails, nothing changes. Nothing updates without you choosing it. To skip the check, set the environment variable `EW_NO_UPDATE_CHECK` to any value.
 
 ## Configuration
 

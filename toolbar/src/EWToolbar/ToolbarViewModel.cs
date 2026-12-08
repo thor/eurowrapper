@@ -47,13 +47,18 @@ public sealed partial class ToolbarViewModel : ObservableObject
     private readonly AirportList _list;
     private readonly StateStore _state;
     private readonly IReadOnlySet<string> _known;
+    private readonly Updater? _updater;
+    private Release? _toolbarRelease, _patcherRelease;
     private readonly List<string> _wanted;
     private readonly List<string> _log = [];
     private HashSet<string> _running = [];
 
-    public ToolbarViewModel(LayoutSettings settings, LayoutRunner runner, Func<string, bool, bool> confirm, IReadOnlySet<string> knownAirports)
+    /// <param name="updater">Null when updates are not checked for.</param>
+    public ToolbarViewModel(LayoutSettings settings, LayoutRunner runner, Func<string, bool, bool> confirm, IReadOnlySet<string> knownAirports,
+        Updater? updater = null)
     {
         _base = settings;
+        _updater = updater;
         _runner = runner;
         _confirm = confirm;
         _known = knownAirports;
@@ -87,6 +92,9 @@ public sealed partial class ToolbarViewModel : ObservableObject
     /// <summary>Raised when a layout finished: the main window, and so the dock, may have moved.</summary>
     public event EventHandler? LayoutChanged;
 
+    /// <summary>Raised once a new toolbar is in place of the running one, which should start it and exit.</summary>
+    public event EventHandler? RestartRequested;
+
     public ObservableCollection<AirportChip> Chips { get; } = [];
 
     [ObservableProperty]
@@ -102,8 +110,25 @@ public sealed partial class ToolbarViewModel : ObservableObject
     public partial string Log { get; private set; } = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ApplyCommand), nameof(CloseAllCommand), nameof(CloseAllAndExitCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyCommand), nameof(CloseAllCommand), nameof(CloseAllAndExitCommand),
+        nameof(UpdateToolbarCommand), nameof(UpdatePatcherCommand))]
     public partial bool Busy { get; private set; }
+
+    /// <summary>The menu item for a newer toolbar; null when there is none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdatesOffered))]
+    public partial string? ToolbarUpdate { get; private set; }
+
+    /// <summary>The menu item for a newer EWPatcher; null when there is none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdatesOffered))]
+    public partial string? PatcherUpdate { get; private set; }
+
+    public bool UpdatesOffered => ToolbarUpdate is not null || PatcherUpdate is not null;
+
+    /// <summary>Whether the EW button shows that an update is waiting.</summary>
+    [ObservableProperty]
+    public partial bool UpdateWaiting { get; private set; }
 
     [ObservableProperty]
     public partial bool HasPending { get; private set; }
@@ -254,6 +279,82 @@ public sealed partial class ToolbarViewModel : ObservableObject
     }
 
     private bool NotBusy() => !Busy;
+
+    /// <summary>
+    /// Looks for newer releases of the toolbar (with EWLayout and the plug-in) and of EWPatcher.
+    /// Offline or rate-limited, it finds nothing and says so only in the log: the next start checks again.
+    /// </summary>
+    public async Task CheckForUpdatesAsync(Version running)
+    {
+        if (_updater is null) return;
+        AvailableUpdates found;
+        try
+        {
+            found = await _updater.CheckAsync(running);
+        }
+        catch (Exception ex) when (Updater.IsFailure(ex))
+        {
+            AddLog($"Update check failed: {ex.Message}");
+            return;
+        }
+        _toolbarRelease = found.Toolbar;
+        _patcherRelease = found.Patcher;
+        ToolbarUpdate = found.Toolbar is { } toolbar ? $"Update toolbar to {toolbar.Version}" : null;
+        PatcherUpdate = found.Patcher is { } patcher ? $"{(found.PatcherInstalled ? "Update" : "Get")} EWPatcher {patcher.Version}" : null;
+        // A patcher kept in another folder can't be compared, so it is offered in the menu without a notice.
+        var patcherNotice = found.PatcherInstalled ? found.Patcher : null;
+        UpdateWaiting = found.Toolbar is not null || patcherNotice is not null;
+        if (!UpdateWaiting || Busy) return;
+        SetStatus(string.Join(" ", new[]
+        {
+            found.Toolbar is { } t ? $"Toolbar {t.Version} is out." : null,
+            patcherNotice is { } p ? $"EWPatcher {p.Version} is out." : null,
+            "Right-click EW to update.",
+        }.OfType<string>()));
+    }
+
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task UpdateToolbarAsync()
+    {
+        if (_toolbarRelease is not { } release) return;
+        if (!_confirm($"Update the toolbar, EWLayout and the plug-in to {release.Version}?\n\n"
+            + "The toolbar restarts. EW windows stay open and keep the plug-in they loaded until they close.", false)) return;
+        if (await InstallAsync(release, Releases.ToolbarFiles)) RestartRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task UpdatePatcherAsync()
+    {
+        if (_patcherRelease is not { } release || !await InstallAsync(release, [Releases.PatcherFile])) return;
+        _patcherRelease = null;
+        PatcherUpdate = null;
+        UpdateWaiting = _toolbarRelease is not null;
+        SetStatus($"EWPatcher {release.Version} is beside the toolbar. Open it with EuroScope closed to re-apply your patches.");
+    }
+
+    // Downloads and checks the files before replacing any; on failure the old ones stay.
+    private async Task<bool> InstallAsync(Release release, IReadOnlyList<string> files)
+    {
+        Busy = true;
+        Refresh();
+        SetStatus($"Downloading {release.Component} {release.Version}…");
+        try
+        {
+            await _updater!.InstallAsync(release, files);
+            return true;
+        }
+        catch (Exception ex) when (Updater.IsFailure(ex))
+        {
+            AddLog($"ERROR: {ex.Message}");
+            SetStatus($"Update failed: {ex.Message}", problem: true);
+            return false;
+        }
+        finally
+        {
+            Busy = false;
+            Refresh();
+        }
+    }
 
     /// <summary>Picks up windows closed or started elsewhere.</summary>
     public async Task PollAsync()

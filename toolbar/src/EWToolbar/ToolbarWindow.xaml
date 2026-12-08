@@ -10,6 +10,15 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
 
+        <!-- A menu item that shows only while it has something to offer (a header). -->
+        <Style x:Key="WhenOffered" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+            <Style.Triggers>
+                <Trigger Property="Header" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="Compact" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Height" Value="24" />
             <Setter Property="MinHeight" Value="0" />
@@ -90,9 +99,20 @@
                 Background="{DynamicResource ControlFillColorDefaultBrush}"
                 ToolTip="EuroWrapper. Click to show or hide the toolbar, drag to move it, right-click for the menu."
                 MouseLeftButtonDown="Grip_MouseLeftButtonDown" MouseMove="Grip_MouseMove" MouseLeftButtonUp="Grip_MouseLeftButtonUp">
-            <Image Source="EW-toolbar.png" Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" />
+            <Grid>
+                <Image Source="EW-toolbar.png" Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" />
+                <!-- An update is waiting in the menu. -->
+                <Ellipse Width="7" Height="7" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,1,0"
+                         Fill="{DynamicResource AccentFillColorDefaultBrush}" IsHitTestVisible="False"
+                         Visibility="{Binding UpdateWaiting, Converter={StaticResource Visible}}" />
+            </Grid>
             <Border.ContextMenu>
                 <ContextMenu>
+                    <MenuItem Header="{Binding ToolbarUpdate}" Command="{Binding UpdateToolbarCommand}" Style="{StaticResource WhenOffered}"
+                              ToolTip="Downloads the new EWToolbar.exe, EWLayout.exe and plug-in, then restarts the toolbar. EW windows stay open." />
+                    <MenuItem Header="{Binding PatcherUpdate}" Command="{Binding UpdatePatcherCommand}" Style="{StaticResource WhenOffered}"
+                              ToolTip="Downloads EWPatcher.exe beside the toolbar. Open it with EuroScope closed to re-apply your patches." />
+                    <Separator Visibility="{Binding UpdatesOffered, Converter={StaticResource Visible}}" />
                     <MenuItem Header="Apply layout" Command="{Binding ApplyCommand}" />
                     <MenuItem Header="Close all EW windows" Command="{Binding CloseAllCommand}" />
                     <Separator />
