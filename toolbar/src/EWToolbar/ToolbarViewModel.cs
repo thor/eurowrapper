@@ -294,7 +294,8 @@ public sealed partial class ToolbarViewModel : ObservableObject
         }
         catch (Exception ex) when (Updater.IsFailure(ex))
         {
-            AddLog($"Update check failed: {ex.Message}");
+            // Below the status in its tooltip, not in place of it; the next layout's log replaces it.
+            Log = $"{Log}{Environment.NewLine}Update check failed: {ex.Message}";
             return;
         }
         _toolbarRelease = found.Toolbar;

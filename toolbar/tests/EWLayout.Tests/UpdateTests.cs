@@ -26,8 +26,13 @@ public sealed class UpdateTests : IDisposable
     private static readonly string List = "[" + string.Join(",",
         ReleaseJson("toolbar-v0.4.0", draft: true),
         ReleaseJson("toolbar-v0.3.1", prerelease: true),
-        ReleaseJson("patcher-v0.9.0"),
-        ReleaseJson("toolbar-v0.2.10", assets: [Asset("EWToolbar.exe", "new toolbar"), Asset("Old.exe", null)]),
+        ReleaseJson("patcher-v0.9.0", assets: [Asset("EWPatcher.exe", "patcher")]),
+        // Published, but its files not (all) uploaded yet.
+        ReleaseJson("toolbar-v0.2.12", assets: [Asset("EWToolbar.exe", "newer toolbar")]),
+        ReleaseJson("toolbar-v0.2.11"),
+        ReleaseJson("toolbar-v0.2.10", assets: [Asset("EWToolbar.exe", "new toolbar"), Asset("EWLayout.exe", "layout"),
+            Asset("EWPlugin.dll", "plugin"), Asset("Old.exe", null)]),
+        ReleaseJson("patcher-v0.10.0"),
         ReleaseJson("toolbar-v0.2.9"),
         ReleaseJson("toolbar-vnext"),
         ReleaseJson("plugin-v5.0.0")) + "]";
@@ -39,7 +44,8 @@ public sealed class UpdateTests : IDisposable
         Assert.Equal(new Version(0, 2, 10), toolbar.Version);
         Assert.Equal("https://github.com/thor/eurowrapper/releases/tag/toolbar-v0.2.10", toolbar.Page.ToString());
         // Without a digest a file can't be checked, so it isn't offered.
-        var asset = Assert.Single(toolbar.Assets);
+        Assert.Equal(Releases.ToolbarFiles, toolbar.Assets.Select(a => a.Name));
+        var asset = toolbar.Assets[0];
         Assert.Equal(("EWToolbar.exe", "https://example.test/EWToolbar.exe"), (asset.Name, asset.Url.ToString()));
         Assert.Equal(SHA256.HashData("new toolbar"u8), asset.Sha256);
 
@@ -106,7 +112,8 @@ public sealed class UpdateTests : IDisposable
         var served = new Dictionary<string, string> { ["EWToolbar.exe"] = "new toolbar", ["EWPlugin.dll"] = "tampered" };
         using var http = new HttpClient(new Serve(served));
         var updater = new Updater(http, _dir);
-        var release = Releases.Latest("[" + ReleaseJson("toolbar-v1.0.0", assets: [Asset("EWToolbar.exe", "new toolbar"), Asset("EWPlugin.dll", "new plugin")]) + "]", Releases.Toolbar)!;
+        var release = Releases.Latest("[" + ReleaseJson("toolbar-v1.0.0", assets: [Asset("EWToolbar.exe", "new toolbar"), Asset("EWLayout.exe", "new layout"),
+            Asset("EWPlugin.dll", "new plugin")]) + "]", Releases.Toolbar)!;
 
         await Assert.ThrowsAsync<UpdateException>(() => updater.InstallAsync(release, files, TestContext.Current.CancellationToken));
         Assert.Equal(["old EWToolbar.exe", "old EWPlugin.dll"], files.Select(f => File.ReadAllText(Path.Combine(_dir, f))));
@@ -117,7 +124,24 @@ public sealed class UpdateTests : IDisposable
         Assert.Equal(["new toolbar", "new plugin"], files.Select(f => File.ReadAllText(Path.Combine(_dir, f))));
         Assert.Equal(files.Order(), Directory.GetFiles(_dir).Select(Path.GetFileName).Order());
 
-        await Assert.ThrowsAsync<UpdateException>(() => updater.InstallAsync(release, ["EWLayout.exe"], TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<UpdateException>(() => updater.InstallAsync(release, ["EWPatcher.exe"], TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AFailedSwapRestoresTheOldFilesAndRemovesNewOnes()
+    {
+        Write("EWToolbar.exe", "old toolbar");
+        var plugin = Write("EWPlugin.dll", "old plugin");
+        var served = new Dictionary<string, string> { ["EWToolbar.exe"] = "new toolbar", ["EWLayout.exe"] = "new layout", ["EWPlugin.dll"] = "new plugin" };
+        using var http = new HttpClient(new Serve(served));
+        var release = Releases.Latest("[" + ReleaseJson("toolbar-v1.0.0", assets: [.. served.Select(f => Asset(f.Key, f.Value))]) + "]", Releases.Toolbar)!;
+
+        // Held without delete sharing, the plug-in can't be renamed aside, after the others are in place.
+        using (new FileStream(plugin, FileMode.Open, FileAccess.Read, FileShare.Read))
+            await Assert.ThrowsAnyAsync<IOException>(() => new Updater(http, _dir).InstallAsync(release, Releases.ToolbarFiles, TestContext.Current.CancellationToken));
+
+        Assert.Equal(("old toolbar", "old plugin"), (File.ReadAllText(Path.Combine(_dir, "EWToolbar.exe")), File.ReadAllText(plugin)));
+        Assert.Equal(["EWPlugin.dll", "EWToolbar.exe"], Directory.GetFiles(_dir).Select(Path.GetFileName).Order());
     }
 
     private string Write(string name, string content)

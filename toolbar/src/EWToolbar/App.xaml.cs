@@ -45,7 +45,15 @@ public partial class App : Application
             // The new exe now has the running one's path; the old one, renamed aside, is deleted on the next start.
             var start = new ProcessStartInfo(Environment.ProcessPath!);
             foreach (var arg in e.Args) start.ArgumentList.Add(arg);
-            Process.Start(start);
+            try
+            {
+                Process.Start(start);
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                MessageBox.Show(Current.MainWindow, $"The update is in place, but the new toolbar didn't start: {ex.Message}\n\nStart EWToolbar.exe again.",
+                    "EW toolbar", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
             Shutdown(0);
         };
         new ToolbarWindow(model).Show();

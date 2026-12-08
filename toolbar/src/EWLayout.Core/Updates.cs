@@ -24,9 +24,17 @@ public static class Releases
     public static readonly IReadOnlyList<string> ToolbarFiles = ["EWToolbar.exe", "EWLayout.exe", "EWPlugin.dll"];
     public const string PatcherFile = "EWPatcher.exe";
 
-    /// <summary>The newest published release of the component in GitHub's list of releases, or null.</summary>
+    /// <summary>The files a component's release must carry before it is offered.</summary>
+    public static IReadOnlyList<string> FilesOf(string component) => component == Toolbar ? ToolbarFiles : [PatcherFile];
+
+    /// <summary>
+    /// The newest published release of the component in GitHub's list of releases that carries all
+    /// its files, or null. release-please publishes a release before the workflow uploads its files,
+    /// and a failed build leaves it without them.
+    /// </summary>
     public static Release? Latest(string json, string component)
     {
+        var files = FilesOf(component);
         using var document = JsonDocument.Parse(json);
         var prefix = component + "-v";
         Release? latest = null;
@@ -36,7 +44,9 @@ public static class Releases
             var tag = release.GetProperty("tag_name").GetString() ?? "";
             if (!tag.StartsWith(prefix, StringComparison.Ordinal) || VersionOf(tag[prefix.Length..]) is not { } version) continue;
             if (latest is not null && latest.Version >= version) continue;
-            latest = new Release(component, version, new Uri(release.GetProperty("html_url").GetString()!), [.. Assets(release)]);
+            ReleaseAsset[] assets = [.. Assets(release)];
+            if (!files.All(f => assets.Any(a => a.Name == f))) continue;
+            latest = new Release(component, version, new Uri(release.GetProperty("html_url").GetString()!), assets);
         }
         return latest;
     }
@@ -147,7 +157,12 @@ public sealed class Updater(HttpClient http, string folder)
         }
         catch
         {
-            foreach (var (target, aside) in done) FileSwap.Undo(target, aside);
+            foreach (var (target, aside) in done)
+            {
+                // A file this version added goes too, so the folder doesn't mix versions.
+                if (aside is null) FileSwap.TryDelete(target);
+                else FileSwap.Undo(target, aside);
+            }
             foreach (var (file, _) in staged) FileSwap.TryDelete(file);
             throw;
         }
