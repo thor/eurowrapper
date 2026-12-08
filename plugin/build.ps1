@@ -41,7 +41,7 @@ if ($Target -ne 'Tests') {
 }
 
 if ($Target -ne 'Plugin') {
-    $tested = 'Geo', 'Command', 'Channel', 'Projection', 'CodePatch', 'ExeProjection', 'ExeMagnetic', 'Magnetic' | ForEach-Object { "$src\$_.cpp" }
+    $tested = 'Geo', 'Command', 'Channel', 'Projection', 'CodePatch', 'ExeProjection', 'ExeMagnetic', 'Magnetic', 'SdkMagnetic' | ForEach-Object { "$src\$_.cpp" }
     cl @flags "$PSScriptRoot\tests\Tests.cpp" @tested "/Fo$obj\tests\" "/Fe$bin\EWPluginTests.exe"
-    & "$bin\EWPluginTests.exe"
+    & "$bin\EWPluginTests.exe" --sdk "$sdk\EuroScopePlugInDll.dll"
 }

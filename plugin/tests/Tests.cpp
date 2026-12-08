@@ -6,6 +6,7 @@
 #include "../src/Geo.h"
 #include "../src/Magnetic.h"
 #include "../src/Projection.h"
+#include "../src/SdkMagnetic.h"
 
 #include <algorithm>
 #include <array>
@@ -618,6 +619,129 @@ void exeMagneticSites(std::uint32_t base) {
     check(3 * 16 + 1, &at, 3, 11 - 4, "without a model, the sector's variation added to XMM3");
     *activeSector = nullptr;
 }
+// A stand-in for EuroScope's CPlugInHandler, as EuroScopePlugInDll.dll calls it: vtable slot 0 the
+// variation, +0x44 a flight plan and +0x4C a radar target by handle.
+double windowVariation = 3.25;
+double __fastcall fakeWindowVariation(void*, void*) { return windowVariation; }
+// A flight plan: its track position at +0xF0 (longitude, latitude), its true heading at +0x128.
+std::array<double, 0x130 / sizeof(double)> fakeFlightPlan{};
+void* __fastcall fakeFlightPlanOf(void*, void*, void*) { return fakeFlightPlan.data(); }
+void* __fastcall fakeRadarTargetOf(void*, void*, void*) { return nullptr; }
+
+// A radar report: its position at +0x18 (longitude, latitude), its true heading at +0x50.
+using FakeRadarReport = std::array<double, 0x60 / sizeof(double)>;
+FakeRadarReport fakeReport(double latitude, double longitude, double heading) {
+    FakeRadarReport report{};
+    report[0x18 / 8] = longitude, report[0x20 / 8] = latitude, report[0x50 / 8] = heading;
+    return report;
+}
+// CRadarTargetPositionData: EuroScope's target handle, then its report (none: the flight plan's).
+struct FakePositionData {
+    const void* target;
+    const void* report;
+};
+
+// EuroScopePlugInDll.dll's CPosition::DirectionTo and CRadarTargetPositionData::GetReportedHeading,
+// first as shipped against the plug-in's copy of their arithmetic, then hooked as the plug-in hooks
+// them: the variation where they are, not the window centre's.
+void sdkMagneticHooks(const std::wstring& path) {
+    const HMODULE module = LoadLibraryExW(path.c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES);
+    expect(module != nullptr, std::format("loads the SDK DLL (error {})", GetLastError()));
+    if (!module) return;
+    const auto base = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(module));
+    bindRuntimeImports(base);
+    using Direction = double(__fastcall*)(const SdkPosition*, void*, SdkPosition);
+    using Heading = int(__fastcall*)(const void*, void*);
+    const auto direction = reinterpret_cast<Direction>(GetProcAddress(module, "?DirectionTo@CPosition@EuroScopePlugIn@@QBENV12@@Z"));
+    const auto heading = reinterpret_cast<Heading>(GetProcAddress(module, "?GetReportedHeading@CRadarTargetPositionData@EuroScopePlugIn@@QBEHXZ"));
+    expect(direction && heading, "exports DirectionTo and GetReportedHeading");
+    if (!direction || !heading) return;
+
+    std::array<std::uintptr_t, 0x50 / sizeof(std::uintptr_t)> vtable{};
+    vtable[0] = reinterpret_cast<std::uintptr_t>(&fakeWindowVariation);
+    vtable[0x44 / 4] = reinterpret_cast<std::uintptr_t>(&fakeFlightPlanOf);
+    vtable[0x4C / 4] = reinterpret_cast<std::uintptr_t>(&fakeRadarTargetOf);
+    const std::uintptr_t* plugInHandler = vtable.data();
+    auto* const handlerSlot = reinterpret_cast<const void**>(base + 0x106D4);
+    *handlerSlot = &plugInHandler;
+
+    const std::array<std::pair<SdkPosition, SdkPosition>, 7> pairs{{{{60.19, 11.10}, {69.73, 29.89}},
+                                                                    {{69.73, 29.89}, {60.19, 11.10}},
+                                                                    {{60.19, 11.10}, {60.19, 11.10}},
+                                                                    {{-33.9, 151.2}, {-37.0, -179.5}},
+                                                                    {{82, 0}, {82, 30}},
+                                                                    {{0, 0}, {0, -0.001}},
+                                                                    {{64.13, -21.94}, {78.25, 15.47}}}};
+    const std::array<double, 5> variations{3.25, -7.6, 0, 12.4999, -0.3};
+    const std::array<double, 7> trueHeadings{0, 0.4, 0.5, 179.49, 359.4, 359.6, 90};
+
+    for (const double variation : variations) {
+        windowVariation = variation;
+        for (const auto& [from, to] : pairs) {
+            const double shipped = direction(&from, nullptr, to);
+            const double ours = sdkDirection(from, to, variation);
+            expect(std::abs(shipped - ours) < 1e-9 && ours > 0 && ours <= 360,
+                   std::format("DirectionTo {},{} -> {},{} with {}: shipped {}, ours {}", from.latitude, from.longitude, to.latitude,
+                               to.longitude, variation, shipped, ours));
+        }
+        for (const double trueHeading : trueHeadings) {
+            const auto report = fakeReport(70, 25, trueHeading);
+            const FakePositionData data{&vtable, report.data()};
+            const int rounded = static_cast<int>(trueHeading + 0.5);
+            const int shipped = heading(&data, nullptr);
+            // The SDK truncates; a negative sum (headings just east of north) comes out a degree high.
+            const double sum = variation + rounded + 0.5;
+            const int want = sum < 0 && sum != std::floor(sum) ? (shipped + 359) % 360 : shipped;
+            expect(sdkHeading(rounded, variation) == want,
+                   std::format("GetReportedHeading {} with {}: shipped {}, ours {}", trueHeading, variation, shipped,
+                               sdkHeading(rounded, variation)));
+        }
+    }
+    expect(sdkHeading(0, -11.31) == 349 && sdkHeading(0, 11.31) == 11 && sdkHeading(359, 0.6) == 0 && sdkHeading(1, -1.5) == 0,
+           "rounds to the nearest degree, either side of north");
+
+    windowVariation = 3.25;
+    expect(hookSdkMagnetic(base, fakeMagneticModel), "hooks the shipped SDK DLL");
+    expect(!hookSdkMagnetic(base, fakeMagneticModel), "not twice");
+    for (const auto& [from, to] : pairs) {
+        const double hooked = direction(&from, nullptr, to);
+        const double want = sdkDirection(from, to, from.latitude * 0.1);
+        expect(close(hooked, want), std::format("hooked DirectionTo from {},{}: {}, want {} (the start's variation)", from.latitude,
+                                                from.longitude, hooked, want));
+    }
+    const auto atKirkenes = fakeReport(69.73, 29.89, 87.6);
+    const FakePositionData report{&vtable, atKirkenes.data()};
+    expect(heading(&report, nullptr) == sdkHeading(88, 6.973), std::format("hooked GetReportedHeading at the report: {}", heading(&report, nullptr)));
+    fakeFlightPlan[0xF0 / 8] = 10, fakeFlightPlan[0xF8 / 8] = -45, fakeFlightPlan[0x128 / 8] = 2.2;
+    const FakePositionData flightPlan{&vtable, nullptr};
+    expect(heading(&flightPlan, nullptr) == sdkHeading(2, -4.5),
+           std::format("hooked GetReportedHeading at the flight plan's position: {}", heading(&flightPlan, nullptr)));
+    const FakePositionData nothing{nullptr, nullptr};
+    expect(heading(&nothing, nullptr) == sdkHeading(0, 3.25), "no target: the window's variation, as shipped");
+    *handlerSlot = nullptr;
+    expect(heading(&report, nullptr) == 0, "no handler: 0, as shipped");
+    const SdkPosition from{60, 10};
+    expect(close(direction(&from, nullptr, {70, 25}), sdkDirection(from, {70, 25}, 0)), "no handler: the true bearing, as shipped");
+    *handlerSlot = &plugInHandler;
+
+    unhookSdkMagnetic(base);
+    windowVariation = -7.6;
+    expect(close(direction(&from, nullptr, {70, 25}), sdkDirection(from, {70, 25}, -7.6)), "unhooked: DirectionTo as shipped");
+    expect(heading(&report, nullptr) == sdkHeading(88, -7.6), "unhooked: GetReportedHeading as shipped");
+    expect(hookSdkMagnetic(base, fakeMagneticModel), "hooks again once restored");
+    unhookSdkMagnetic(base);
+
+    auto* const firstByte = reinterpret_cast<std::uint8_t*>(base + 0x1D70);
+    DWORD protection = 0;
+    VirtualProtect(firstByte, 1, PAGE_EXECUTE_READWRITE, &protection);
+    *firstByte = 0xCC;
+    expect(!hookSdkMagnetic(base, fakeMagneticModel), "refuses an SDK DLL whose code differs");
+    *firstByte = 0x55;
+    VirtualProtect(firstByte, 1, protection, &protection);
+    *handlerSlot = nullptr;
+    FreeLibrary(module);
+}
+
 // Runs the projection functions of a EuroScope.exe copy the patcher wrote (patcher/tests run this),
 // through the entry points EuroScope's own callers use, against the plug-in's projection.
 void exeProjectionMatches(const std::wstring& path, ExeProjection::Kind expected) {
@@ -714,6 +838,11 @@ int main(int argc, char** argv) {
                                                     encodesJumps, equirectangularIsEuroScopes,
                                                     centresViewInStereographicPlane};
     for (const auto& test : tests) test();
+    // `--sdk <EuroScopePlugInDll.dll>`: also the SDK's magnetic hooks, against the shipped DLL.
+    if (argc == 3 && std::string_view{argv[1]} == "--sdk") {
+        const std::string path{argv[2]};
+        sdkMagneticHooks(std::wstring(path.begin(), path.end()));
+    }
     std::cout << (failures ? "FAILED" : "all tests passed") << " (" << tests.size() << " tests, " << failures << " failures)\n";
     return failures ? 1 : 0;
 }

@@ -4,6 +4,7 @@
 #include "CommandLine.h"
 #include "ExeMagnetic.h"
 #include "Screen.h"
+#include "SdkMagnetic.h"
 
 #include "Win32.h"
 
@@ -16,16 +17,21 @@ namespace ew {
 namespace {
 constexpr auto name = "EuroWrapper";
 
-std::uint32_t thisExe() { return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr))); }
+std::uint32_t moduleBase(const wchar_t* module) { return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(GetModuleHandleW(module))); }
+std::uint32_t thisExe() { return moduleBase(nullptr); }
+std::uint32_t sdk() { return moduleBase(L"EuroScopePlugInDll.dll"); }
 }
 
 Plugin::Plugin()
     : CPlugIn(EuroScopePlugIn::COMPATIBILITY_CODE, name, EW_VERSION,"EuroWrapper", "EuroWrapper"),
       channel_{[this](std::string_view text) { return onChannelMessage(text); }},
-      magneticModel_{installMagneticModel(thisExe(), magneticCorrectionNow)} {}
+      magneticModel_{installMagneticModel(thisExe(), magneticCorrectionNow)},
+      // Only with the exe's own model, so that EuroScope's headings and the plug-ins' agree.
+      sdkMagnetic_{magneticModel_ && hookSdkMagnetic(sdk(), magneticCorrectionNow)} {}
 
 // The exe would call into this DLL after it unloads.
 Plugin::~Plugin() {
+    if (sdkMagnetic_) unhookSdkMagnetic(sdk());
     if (magneticModel_) removeMagneticModel(thisExe());
 }
 

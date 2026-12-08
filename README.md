@@ -66,7 +66,7 @@ EuroScope draws the map flat, so it stretches the map east–west the further yo
 
 The stereographic patch fixes this in every EuroScope window: headings are true and circles stay circles. North tilts slightly away from the centre point, as on a real radar display. When you let go of a drag, the centre point moves to the middle of the window, so north is straight up where you look; with **Centre follows while dragging**, it also moves during the drag, about ten times a second, at some cost to smoothness. Lines along a parallel, such as the border north of Svalbard along 82° N, curve with it, as they lay along the parallel on the flat map.
 
-With the plug-in loaded, magnetic headings come from the World Magnetic Model where they apply, instead of the sector file's one variation: in the distance tool, heading drags and popups, the simulator, magnetic north up, and for other plug-ins.
+With the plug-in loaded, magnetic headings come from the World Magnetic Model where they apply, instead of the sector file's one variation: in the distance tool, heading drags and popups, the simulator, magnetic north up, and for other plug-ins such as TopSky, whose headings and bearings use the variation at the aircraft or the starting point rather than the window's centre.
 
 The patch conflicts with plug-ins that hook the same map functions, and plug-ins that assume north is straight up draw slightly off. It hasn't been tested with TopSky yet. [docs/EuroScope.md](docs/EuroScope.md) explains how it works.
 

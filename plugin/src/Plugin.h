@@ -50,6 +50,7 @@ private:
     std::optional<StatusLine> pendingStatusLine_;
     ExeProjection projection_ = ExeProjection::ofThisProcess();  // the exe's code never changes while it runs
     bool magneticModel_ = false;  // the patched exe's distance tool calls this plug-in's magnetic model
+    bool sdkMagnetic_ = false;    // the SDK's DirectionTo and GetReportedHeading use it too, where they are
 };
 
 }  // namespace ew
