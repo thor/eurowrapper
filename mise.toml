@@ -1,0 +1,89 @@
+# EuroWrapper tasks: `mise tasks` lists them, `mise run <task> [args]` runs one.
+# Nothing here needs administrator rights. Tasks that open EuroScope windows say so.
+
+[tools]
+dotnet = "10"
+python = "3.15"
+"github:linebender/resvg" = "0.50"
+
+[env]
+# Toolbars started here are development builds: they don't ask GitHub for releases or offer to
+# replace themselves with one.
+EW_NO_UPDATE_CHECK = "1"
+
+[tasks.build]
+description = "Build the EuroScope plug-in (toolbar/plugin/bin/EWPlugin.dll)"
+run = "pwsh -NoProfile -File toolbar/plugin/build.ps1 Plugin"
+sources = ["toolbar/plugin/src/**/*", "toolbar/plugin/build.ps1", "toolbar/version.txt"]
+outputs = ["toolbar/plugin/bin/EWPlugin.dll"]
+
+[tasks."build:toolbar"]
+description = "Build the toolbar and command line (toolbar/bin/EWToolbar.exe, EWLayout.exe), with the plug-in beside them"
+depends = ["build"]
+dir = "toolbar"
+run = [
+    "dotnet publish src/EWToolbar -c Release -o bin --nologo",
+    "dotnet publish src/EWLayout -c Release -o bin --nologo",
+]
+
+[tasks."build:patcher"]
+description = "Build the resize patcher (patcher/bin/EWPatcher.exe)"
+dir = "patcher"
+run = "dotnet publish src/EWPatcher -c Release -o bin --nologo"
+
+[tasks."test:plugin"]
+description = "Build and run the plug-in's unit tests"
+run = "pwsh -NoProfile -File toolbar/plugin/build.ps1 Tests"
+
+[tasks."test:toolbar"]
+description = "Toolbar and layout engine tests (starts no EuroScope; writes only temp folders)"
+dir = "toolbar"
+run = "dotnet test --no-progress"
+
+[tasks."test:patcher"]
+description = "Patcher unit tests (reads EuroScope.exe; writes only temp copies). The projection cave runs through toolbar/plugin/bin/EWPluginTests.exe, so run test:plugin first"
+dir = "patcher"
+run = "dotnet test --no-progress"
+
+[tasks.test]
+description = "All tests"
+# In order: the patcher's projection test runs the plug-in's test program.
+run = ["mise run test:plugin", "mise run test:toolbar", "mise run test:patcher"]
+
+[tasks.caves]
+description = "Assemble patcher/caves/*.asm (MASM from the VS C++ build tools) and print the bytes the patch files carry"
+run = "python patcher/caves/build.py"
+
+[tasks.plan]
+description = "Print the layout for airports without opening anything, e.g. `mise run plan ENGM ENBR --mode Compact`"
+depends = ["build:toolbar"]
+run = "toolbar\\bin\\EWLayout.exe --plan"
+
+[tasks.toolbar]
+description = "Start the EW toolbar (opens EuroScope windows when you press Apply)"
+depends = ["build:toolbar"]
+run = "start \"\" toolbar\\bin\\EWToolbar.exe"
+
+[tasks.patcher]
+description = "Open the resize patcher (changes EuroScope.exe only when you press Apply, after a UAC prompt)"
+depends = ["build:patcher"]
+run = "start \"\" patcher\\bin\\EWPatcher.exe"
+
+[tasks.layout]
+description = "OPENS EUROSCOPE WINDOWS: lay out airports, e.g. `mise run layout ENGM ENBR` (no args: saved list)"
+depends = ["build:toolbar"]
+run = "toolbar\\bin\\EWLayout.exe"
+
+[tasks.stop]
+description = "Close every EW EuroScope window (only windows EW started)"
+depends = ["build:toolbar"]
+run = "toolbar\\bin\\EWLayout.exe --stop"
+
+[tasks.logo]
+description = "Render logo/EW-*.svg to the committed .png and .ico files"
+run = "dotnet run logo/EWLogo.cs -- logo"
+sources = ["logo/*.svg", "logo/EWLogo.cs"]
+
+[tasks.clean]
+description = "Remove plug-in, toolbar and patcher build output"
+run = "for %d in (plugin\\bin plugin\\obj toolbar\\bin toolbar\\artifacts patcher\\bin patcher\\artifacts) do @if exist %d rmdir /s /q %d"

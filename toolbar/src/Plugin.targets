@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    Ships the plug-in (toolbar/plugin/bin/EWPlugin.dll, built by `mise run build`) beside the exe, where
+    LayoutSettings.PluginPath looks for it. Outside the single file: EuroScope loads it from disk.
+  -->
+  <PropertyGroup>
+    <EWPluginDll>$(MSBuildThisFileDirectory)..\plugin\bin\EWPlugin.dll</EWPluginDll>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(EWPluginDll)')">
+    <None Include="$(EWPluginDll)" Link="EWPlugin.dll" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>
