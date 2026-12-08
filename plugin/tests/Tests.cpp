@@ -619,6 +619,93 @@ void exeMagneticSites(std::uint32_t base) {
     check(3 * 16 + 1, &at, 3, 11 - 4, "without a model, the sector's variation added to XMM3");
     *activeSector = nullptr;
 }
+// Calls findCentre as recentre does; whether it kept EBX, ESI and EDI.
+bool callFindCentre(std::uint32_t entry, std::uint32_t cave, EuroScopeCoord* result, const void* view, const void* handler) {
+    std::uint32_t kept = 0;
+    __asm {
+        push  ebx
+        push  esi
+        push  edi
+        mov   ecx, result
+        mov   esi, view
+        mov   edi, handler
+        mov   ebx, cave
+        call  entry
+        xor   eax, eax
+        cmp   ebx, cave
+        jne   changed
+        cmp   esi, view
+        jne   changed
+        cmp   edi, handler
+        jne   changed
+        inc   eax
+    changed:
+        mov   kept, eax
+        pop   edi
+        pop   esi
+        pop   ebx
+    }
+    return kept != 0;
+}
+// The Stereographic patch's findCentre, which recentre calls for a drag: the centre that puts the
+// grabbed point (the drag's anchor, in the old centre's plane) where it sits from the view's centre.
+// Reached through recentre's call; called with recentre's registers: ECX the result, ESI the view
+// (its area at +70h), EDI the drag handler (its anchor at +10h), EBX the cave's start.
+void exeFindsGrabCentre(std::uint32_t base, ToPlane toPlane, FromPlane fromPlane) {
+    const std::uint32_t cave = base + 0x38D800;
+    const std::uint32_t call = cave + 0x2E9;
+    expect(*reinterpret_cast<const std::uint8_t*>(call) == 0xE8, "recentre calls findCentre");
+    const std::uint32_t entry = call + 5 + *reinterpret_cast<const std::int32_t*>(call + 1);
+    auto* const referenceLongitude = reinterpret_cast<double*>(base + 0x1BF8B0);
+    auto* const referenceLatitude = reinterpret_cast<double*>(base + 0x1BF8B8);
+
+    // The view's centre and the anchor in the old centre's plane, NM: dragged far out around
+    // Gardermoen and a little near the pole, both solvable, the second with its other root beyond
+    // the pole; and far out near the pole, where no north-up centre can put the point there (seen
+    // from 5.3 degrees away, a point 4.5 degrees from the pole lies within 58 degrees of north).
+    struct Case {
+        double latitude, longitude, viewX, viewY, anchorX, anchorY;
+        bool solvable;
+    };
+    for (const Case c : {Case{60.1939, 11.1004, -400, 150, -100, 50, true}, Case{85, 40, -60, 40, -20, 30, true},
+                         Case{85, 40, -400, 150, -100, 50, false}}) {
+        *referenceLongitude = c.longitude;
+        *referenceLatitude = c.latitude;
+        std::array<double, 0x100 / sizeof(double)> view{};
+        auto* const area = &view[0x70 / sizeof(double)];
+        area[0] = c.viewX - 500, area[1] = c.viewY - 300, area[2] = c.viewX + 500, area[3] = c.viewY + 300;
+        std::array<double, 4> handler{};
+        handler[2] = c.anchorX, handler[3] = c.anchorY;
+        const ChxCoord anchor{c.anchorX, c.anchorY};
+        const ChxCoord viewCentre{c.viewX, c.viewY};
+        const double targetX = c.anchorX - c.viewX, targetY = c.anchorY - c.viewY;
+        EuroScopeCoord grabbed{};
+        fromPlane(&grabbed, &anchor);
+        EuroScopeCoord viewCentreAt{};
+        fromPlane(&viewCentreAt, &viewCentre);
+
+        EuroScopeCoord centre{};
+        const bool kept = callFindCentre(entry, cave, &centre, view.data(), handler.data());
+        const auto where = std::format("around {} {}, view at ({}, {})", c.latitude, c.longitude, c.viewX, c.viewY);
+        expect(kept != 0, "keeps EBX, ESI and EDI " + where);
+        expect(*referenceLongitude == c.longitude && *referenceLatitude == c.latitude, "leaves the centre as it was " + where);
+        expect(handler[2] == targetX && handler[3] == targetY,
+               std::format("anchors on the point under the cursor {}: ({}, {})", where, handler[2], handler[3]));
+        expect(centre.valid && std::abs(centre.latitude) <= 90, std::format("a valid centre {}: {} {}", where, centre.latitude, centre.longitude));
+        if (!c.solvable) {
+            expect(centre.latitude == viewCentreAt.latitude && centre.longitude == viewCentreAt.longitude,
+                   std::format("unsolvable: the view's centre {}: {} {}", where, centre.latitude, centre.longitude));
+            continue;
+        }
+        *referenceLongitude = centre.longitude;
+        *referenceLatitude = centre.latitude;
+        ChxCoord lands{};
+        toPlane(&grabbed, &lands);
+        expect(std::abs(lands.x - targetX) < 1e-6 && std::abs(lands.y - targetY) < 1e-6,
+               std::format("the grabbed point lands at ({}, {}) {}: ({}, {})", targetX, targetY, where, lands.x, lands.y));
+    }
+}
+
 // A stand-in for EuroScope's CPlugInHandler, as EuroScopePlugInDll.dll calls it: vtable slot 0 the
 // variation, +0x44 a flight plan and +0x4C a radar target by handle.
 double windowVariation = 3.25;
@@ -808,6 +895,7 @@ void exeProjectionMatches(const std::wstring& path, ExeProjection::Kind expected
     expect(compared > 1000, std::format("{} points compared", compared));
     if (expected == ExeProjection::Kind::Stereographic) {
         exeCurvesParallels(base, toPlane, fromPlane);
+        exeFindsGrabCentre(base, toPlane, fromPlane);
         exeMagneticHeadings(base);
         exeMagneticSites(base);
     } else {
