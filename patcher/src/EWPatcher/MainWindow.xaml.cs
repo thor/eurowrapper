@@ -68,8 +68,6 @@ public partial class MainWindow : Window
             StereographicCheck.IsChecked = shown.HasFlag(Patches.Stereographic);
             FollowDragCheck.IsChecked = shown.HasFlag(Patches.FollowDrag);
             LoadingCheck.IsChecked = shown.HasFlag(Patches.LoadingNotification);
-            // The header shows Stereographic; open the row when the file has the option it hides. Never close it on the user.
-            if (shown.HasFlag(Patches.FollowDrag)) MapExpander.IsExpanded = true;
         }
         ShowState();
         ShowInfo();

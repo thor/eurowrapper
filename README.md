@@ -50,7 +50,7 @@ Plug-ins that hook the same map functions conflict with the patch, and plug-ins 
 2. Close EuroScope and open `EWPatcher.exe`. If EuroScope isn't in `C:\Program Files (x86)\EuroScope`, pick its `EuroScope.exe`.
 3. Tick the patches you want, press **Apply** and approve the administrator prompt.
 
-<img src="docs/images/patcher.png" alt="EWPatcher on an unpatched EuroScope, offering the Borderless window patch" width="420">
+<img src="docs/images/patcher.png" alt="EWPatcher with its patches grouped into those for EuroScope and the one for the EuroWrapper toolbar" width="420">
 
 Changed your mind? Untick everything and press Apply. The patcher only touches the original 3.2.3.2 file, or one it patched itself, and keeps the original as `EuroScope.exe.orig`. Reinstalling or updating EuroScope replaces the patched file, so just patch it again.
 

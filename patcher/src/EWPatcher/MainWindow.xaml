@@ -19,6 +19,10 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="Margin" Value="16,10" />
         </Style>
+        <!-- Indented to the parent's text, so the dependency reads without an expander. -->
+        <Style x:Key="SubPatch" TargetType="CheckBox" BasedOn="{StaticResource PatchCard}">
+            <Setter Property="Margin" Value="44,0,16,10" />
+        </Style>
         <Style x:Key="Symbol" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{DynamicResource SymbolThemeFontFamily}" />
             <Setter Property="FontSize" Value="16" />
@@ -57,7 +61,7 @@
             </Popup>
         </Grid>
         <TextBlock Margin="0,4,0,0" Style="{StaticResource Secondary}"
-                   Text="Add support for resizing and the EuroWrapper toolbar, and a globe-correct map." />
+                   Text="Fixes and extras for EuroScope 3.2.3.2." />
 
         <Border Margin="0,20,0,0" Padding="16" Style="{StaticResource Card}">
             <StackPanel>
@@ -70,70 +74,61 @@
                     <TextBox x:Name="PathBox" IsReadOnly="True" VerticalContentAlignment="Center" />
                     <Button Grid.Column="1" Margin="8,0,0,0" Content="Browse…" Click="Browse_Click" />
                 </Grid>
-                <StackPanel Margin="0,12,0,0" Orientation="Horizontal">
+                <DockPanel Margin="0,12,0,0">
                     <TextBlock x:Name="StateIcon" Style="{StaticResource Symbol}" />
                     <TextBlock x:Name="StateText" VerticalAlignment="Center" TextWrapping="Wrap" />
-                </StackPanel>
+                </DockPanel>
                 <TextBlock x:Name="BackupText" Margin="26,2,0,0" Style="{StaticResource Secondary}" FontSize="12" />
             </StackPanel>
         </Border>
 
-        <TextBlock Margin="0,20,0,8" Text="Patches" Style="{DynamicResource BodyStrongTextBlockStyle}" />
+        <TextBlock Margin="0,20,0,8" Text="For EuroScope" Style="{DynamicResource BodyStrongTextBlockStyle}" />
         <Border Style="{StaticResource Card}">
             <StackPanel>
                 <CheckBox x:Name="BorderlessCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed">
                     <StackPanel>
                         <TextBlock Text="Borderless window" />
                         <TextBlock Style="{StaticResource Secondary}" FontSize="12"
-                                   Text="Resizable, square corners, no Windows title bar. Drag the window by EuroScope's own title bar." />
+                                   Text="Resize freely. Drag by EuroScope's own title bar." />
                     </StackPanel>
                 </CheckBox>
                 <Separator Margin="0" />
-                <CheckBox x:Name="StatusLineCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed"
-                          IsEnabled="{Binding IsChecked, ElementName=BorderlessCheck}">
+                <CheckBox x:Name="StereographicCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed">
                     <StackPanel>
-                        <TextBlock Text="Hideable status line" />
+                        <TextBlock Text="Stereographic projection" />
                         <TextBlock Style="{StaticResource Secondary}" FontSize="12"
-                                   Text="With a borderless window, EuroWrapper can hide the command line, or the whole status line with chat and tabs, in its airport windows. Commands still work there. Other EuroScope windows keep theirs." />
+                                   Text="True headings and shapes across the whole map, not just near its centre." />
                     </StackPanel>
                 </CheckBox>
-                <Separator Margin="0" />
-                <!-- Fluent's template pads the header and the content alike: the right padding puts the chevron in
-                     the other rows' 16 px column, and the content's negative margin gives that width, and the content border's 1 px, back. The checkbox
-                     handles its own clicks and Space, so only the chevron and the margins around it expand the row. -->
-                <Expander x:Name="MapExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                          Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="0,0,16,0"
-                          AutomationProperties.Name="Stereographic projection options">
-                    <Expander.Header>
-                        <CheckBox x:Name="StereographicCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed">
-                            <StackPanel>
-                                <TextBlock Text="Stereographic projection" />
-                                <TextBlock Style="{StaticResource Secondary}" FontSize="12"
-                                           Text="Headings and shapes true everywhere on the map, not just near its centre. Every EuroScope window draws this way, with or without EuroWrapper." />
-                            </StackPanel>
-                        </CheckBox>
-                    </Expander.Header>
-                    <StackPanel Margin="-1,0,-17,-1">
-                        <Separator Margin="0" />
-                        <CheckBox x:Name="FollowDragCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed"
-                                  IsEnabled="{Binding IsChecked, ElementName=StereographicCheck}">
-                            <StackPanel>
-                                <TextBlock Text="Centre follows while dragging" />
-                                <TextBlock Style="{StaticResource Secondary}" FontSize="12"
-                                           Text="With the stereographic projection, the centre also moves while you drag, about ten times a second, so the map turns north-up as it goes. Each step takes a moment, so the drag is less smooth." />
-                            </StackPanel>
-                        </CheckBox>
+                <CheckBox x:Name="FollowDragCheck" Style="{StaticResource SubPatch}" Checked="Patch_Changed" Unchecked="Patch_Changed"
+                          IsEnabled="{Binding IsChecked, ElementName=StereographicCheck}">
+                    <StackPanel>
+                        <TextBlock Text="Centre follows while dragging" />
+                        <TextBlock Style="{StaticResource Secondary}" FontSize="12"
+                                   Text="Re-centres during a drag, not just after. A little less smooth." />
                     </StackPanel>
-                </Expander>
+                </CheckBox>
                 <Separator Margin="0" />
                 <CheckBox x:Name="LoadingCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed">
                     <StackPanel>
                         <TextBlock Text="Loading notification" />
                         <TextBlock Style="{StaticResource Secondary}" FontSize="12"
-                                   Text="EuroScope loads without covering the screen: its progress shows in the lower-right corner, stacked when several windows start at once, and the window appears when it is ready." />
+                                   Text="Shows loading progress in a corner instead of covering the screen." />
                     </StackPanel>
                 </CheckBox>
             </StackPanel>
+        </Border>
+
+        <TextBlock Margin="0,20,0,8" Text="For the EuroWrapper toolbar" Style="{DynamicResource BodyStrongTextBlockStyle}" />
+        <Border Style="{StaticResource Card}">
+            <CheckBox x:Name="StatusLineCheck" Style="{StaticResource PatchCard}" Checked="Patch_Changed" Unchecked="Patch_Changed"
+                      IsEnabled="{Binding IsChecked, ElementName=BorderlessCheck}">
+                <StackPanel>
+                    <TextBlock Text="Hideable status line" />
+                    <TextBlock Style="{StaticResource Secondary}" FontSize="12"
+                               Text="Lets the toolbar hide the command and chat rows in its airport windows. Needs Borderless window." />
+                </StackPanel>
+            </CheckBox>
         </Border>
         <TextBlock Margin="0,6,0,0" Style="{StaticResource Secondary}" FontSize="12"
                    Text="Untick all and Apply to put back the original EuroScope.exe." />
