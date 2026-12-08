@@ -238,6 +238,80 @@ public sealed class ProfileFilesTests : IDisposable
         Assert.DoesNotContain(without, l => l.Contains("EWPlugin", StringComparison.Ordinal));
     }
 
+    private LayoutSettings WithPluginSettings(params (string Plugin, string Name, string Value)[] values) => _box.Settings with
+    {
+        PluginSettings = values.GroupBy(v => v.Plugin).ToDictionary(
+            g => g.Key, g => (IReadOnlyDictionary<string, string>)g.ToDictionary(v => v.Name, v => v.Value)),
+    };
+
+    [Fact]
+    public void PluginSettingsGoAtTheEndOfTheLocalSettingsFile()
+    {
+        _box.Write("TopSkySettingsLocal.txt", "// mine", "HTTP_UpdateCheckURL=https://real/");
+        ProfileFiles.WritePluginSettings(WithPluginSettings(("topsky", "HTTP_UpdateCheckURL", "http://127.0.0.1:1/")), _progress);
+
+        Assert.Equal(["// mine", "HTTP_UpdateCheckURL=https://real/", ProfileFiles.PluginBlockStart, "HTTP_UpdateCheckURL=http://127.0.0.1:1/", ProfileFiles.PluginBlockEnd],
+                     _box.Read("TopSkySettingsLocal.txt"));
+    }
+
+    [Fact]
+    public void PluginSettingsGoBeforeTheAirportSections()
+    {
+        _box.Write("TopSkySettingsLocal.txt", "A=1", "", "[ENZV]", "Airport_Elevation=15", "[ENVA]", "Airport_Elevation=56");
+        ProfileFiles.WritePluginSettings(WithPluginSettings(("TopSky", "X", "1")), _progress);
+        Assert.Equal(["A=1", "", ProfileFiles.PluginBlockStart, "X=1", ProfileFiles.PluginBlockEnd, "[ENZV]", "Airport_Elevation=15", "[ENVA]", "Airport_Elevation=56"],
+                     _box.Read("TopSkySettingsLocal.txt"));
+
+        // Rewriting moves nothing else, and a block an older EW left at the end is taken out of the last section.
+        _box.Write("TopSkySettingsLocal.txt", [.. _box.Read("TopSkySettingsLocal.txt"), ProfileFiles.PluginBlockStart, "X=old", ProfileFiles.PluginBlockEnd]);
+        ProfileFiles.WritePluginSettings(WithPluginSettings(("TopSky", "X", "2")), _progress);
+        Assert.Equal(["A=1", "", ProfileFiles.PluginBlockStart, "X=2", ProfileFiles.PluginBlockEnd, "[ENZV]", "Airport_Elevation=15", "[ENVA]", "Airport_Elevation=56"],
+                     _box.Read("TopSkySettingsLocal.txt"));
+    }
+
+    [Fact]
+    public void PluginSettingsReplaceTheirBlockAndLeaveWithTheSetting()
+    {
+        _box.Write("TopSkySettingsLocal.txt", "A=1");
+        ProfileFiles.WritePluginSettings(WithPluginSettings(("TopSky", "X", "1")), _progress);
+        _box.Write("TopSkySettingsLocal.txt", [.. _box.Read("TopSkySettingsLocal.txt"), "B=2"]);   // the user adds a line after EW's block
+        ProfileFiles.WritePluginSettings(WithPluginSettings(("TopSky", "X", "2")), _progress);
+        Assert.Equal(["A=1", "B=2", ProfileFiles.PluginBlockStart, "X=2", ProfileFiles.PluginBlockEnd], _box.Read("TopSkySettingsLocal.txt"));
+
+        ProfileFiles.WritePluginSettings(_box.Settings, _progress);
+        Assert.Equal(["A=1", "B=2"], _box.Read("TopSkySettingsLocal.txt"));
+    }
+
+    [Fact]
+    public void PluginSettingsCreateTheFileOnlyWhenNeeded()
+    {
+        ProfileFiles.WritePluginSettings(_box.Settings, _progress);
+        Assert.False(File.Exists(_box.File("TopSkySettingsLocal.txt")));
+
+        ProfileFiles.WritePluginSettings(WithPluginSettings(("TopSky", "X", "1")), _progress);
+        Assert.Equal([ProfileFiles.PluginBlockStart, "X=1", ProfileFiles.PluginBlockEnd], _box.Read("TopSkySettingsLocal.txt"));
+    }
+
+    [Fact]
+    public void PluginSettingsReachTheMainProfilesPluginsAndReportUnknownOnes()
+    {
+        _box.Write("Main.prf", "Plugins\tPlugin0\t\\Plugins\\GRplugin.dll");
+        Directory.CreateDirectory(_box.File("Plugins"));
+        var s = WithPluginSettings(("GRplugin", "X", "1"), ("Nope", "Y", "2")) with { MainProfile = _box.File("Main.prf") };
+        ProfileFiles.WritePluginSettings(s, _progress);
+
+        Assert.Equal([ProfileFiles.PluginBlockStart, "X=1", ProfileFiles.PluginBlockEnd], _box.Read(@"Plugins\GRpluginSettingsLocal.txt"));
+        Assert.Contains(_progress.Reported, l => l.Contains("Nope.dll", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void PluginSettingsAreReadFromTheSettingsFile()
+    {
+        _box.Write(@"EW\settings.json", $$"""{ "Profile": {{System.Text.Json.JsonSerializer.Serialize(_box.File("Ground.prf"))}}, "MainASR": "x.asr", "PluginSettings": { "TopSky": { "HTTP_UpdateCheckURL": "http://127.0.0.1:1/" } } }""");
+        var s = LayoutSettings.Load(_box.File(@"EW\settings.json"));
+        Assert.Equal("http://127.0.0.1:1/", s.PluginSettings["TopSky"]["HTTP_UpdateCheckURL"]);
+    }
+
     [Fact]
     public void HashesAFileAnotherProcessHoldsOpenForWriting()
     {

@@ -88,6 +88,15 @@ public sealed record LayoutSettings
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>>> AirportSettings { get; init; } = DefaultAirportSettings;
     public bool NoPlugin { get; init; }
     /// <summary>
+    /// Settings for the other plug-ins EW windows load, by DLL name without ".dll" ("TopSky",
+    /// "GRplugin"), then "name": "value". These plug-ins read their settings only from files beside
+    /// their DLL, so EW keeps its own block in "&lt;name&gt;SettingsLocal.txt" there, after the global
+    /// settings and before the first "[ICAO]" section, whose lines apply to that airport only.
+    /// Windows outside EW that load the same DLL get them too.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> PluginSettings { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>();
+    /// <summary>
     /// EuroScope's status line in airport windows; the main window keeps its own, where messages
     /// arrive. Hiding it gives the radar its height. Needs the plug-in and EuroScope.exe patched with
     /// EWPatcher's "Hideable status line"; without the patch it stays.

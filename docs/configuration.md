@@ -26,6 +26,7 @@ EuroWrapper reads `EW\settings.json` in your EuroScope folder (`%APPDATA%\EuroSc
 | `AirportLists` | The lists airport windows show: EuroScope lists (such as `DEP` or `SIL`), screen panels (`METAR`, `CONTROLLERS`, `AIRCRAFT`) and plug-in list titles (such as `SECTOR LIST`). Default: `["METAR"]`. |
 | `AirportSettings` | EuroScope settings airport windows change, per airport (see below). |
 | `NoPlugin` | `true` frames airport windows without the plug-in. |
+| `PluginSettings` | Settings for other plug-ins, such as TopSky and the Ground Radar plug-in (see below). |
 | `AirportStatusLine` | `Shown` (default), `ChatOnly` or `Hidden`: EuroScope's status line below airport windows. The toolbar starts from it, then keeps its menu choice. |
 | `EuroScope`, `PluginPath` | Where `EuroScope.exe` and `EWPlugin.dll` are. By default, `C:\Program Files (x86)\EuroScope\EuroScope.exe` and next to the toolbar. |
 
@@ -55,6 +56,25 @@ Setting `AirportSettings` replaces the whole default, so copy the parts you want
 }
 ```
 
+## Other plug-ins' settings
+
+TopSky and the Ground Radar plug-in read their settings only from text files beside their DLL, so EuroWrapper can't give its windows settings of their own. Instead, on every Apply, before it starts any window, it writes `PluginSettings` into `<name>SettingsLocal.txt` beside each plug-in DLL that `Profile` or `MainProfile` loads. Name each plug-in by its DLL without `.dll`; each `"name": "value"` becomes a `name=value` line. This example turns off both plug-ins' update checks by pointing them at an address that refuses at once:
+
+```json
+{
+  "PluginSettings": {
+    "TopSky":   { "HTTP_UpdateCheckURL": "http://127.0.0.1:1/" },
+    "GRplugin": { "HTTP_UpdateCheckURL": "http://127.0.0.1:1/" }
+  }
+}
+```
+
+- The lines sit in a block between `// EuroWrapper start` and `// EuroWrapper end`, after the file's global settings and before its first airport section (`[ENGM]` and so on): lines after a section header belong to that airport only. The block follows your own global lines, so it wins over them and over the plug-in's main settings file, while your per-airport settings keep winning for their airport. EuroWrapper replaces only that block; the rest of the file is yours. A file that doesn't exist is created.
+- Removing a plug-in from `PluginSettings` removes its block on the next Apply.
+- The file belongs to the plug-in, not to EW: your own EuroScope windows that load the same DLL get these settings too.
+- A plug-in reads the file when it loads: running windows keep the old settings until they restart.
+- A name that matches no plug-in in the profiles is reported.
+
 ## Window measurements
 
 `ToolbarHeight`, `MessageAreaHeight`, `CommandBarHeight`, `ChatTabsHeight`, `MinWidth`, `MinHeight`, `Gap`, `TopReserve` and `StartupTimeoutSeconds` tune how EuroWrapper measures and waits for EuroScope's windows. [`LayoutSettings.cs`](../toolbar/src/EWLayout.Core/LayoutSettings.cs) documents them.
@@ -66,3 +86,5 @@ All in your profile's folder, all starting with `EW`:
 - `EW\airports.txt` (your airport list) and `EW\state.json` (the toolbar's choices), kept between runs,
 - `EW\<ICAO>.prf` and `EW\main.prf`, a profile per window, rewritten on every Apply,
 - `EW\` beside your ASRs and settings files: an ASR per airport and copies of your settings files, and `EW\EWPlugin.dll` in the profile's folder, rewritten on every Apply. Only EW's windows load it; your own profiles don't.
+
+With `PluginSettings`, EuroWrapper also writes one block inside each named plug-in's `<name>SettingsLocal.txt`, beside its DLL.

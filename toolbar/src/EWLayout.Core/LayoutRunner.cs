@@ -40,6 +40,7 @@ public sealed class LayoutRunner(Func<Rect> workArea)
         if (plan.Airports.Count > 0) progress.Report($"Common scale: {plan.Scale:N3} px/m ({1 / plan.Scale:N1} m per px), {s.Mode} layout");
         if (!s.NoMain) progress.Report($"  main: {plan.Main.W} x {plan.Main.H} px at ({plan.Main.X},{plan.Main.Y})");
         var profiles = ProfileFiles.WriteAirportFiles(s, plan, progress);
+        ProfileFiles.WritePluginSettings(s, progress);
         new StateStore(s.DataFolder).Update(st => st with { StripX = plan.Strip.X, StripY = plan.Strip.Y, StripW = plan.Strip.W });
 
         var existing = new Dictionary<string, EuroScopeInstance>();

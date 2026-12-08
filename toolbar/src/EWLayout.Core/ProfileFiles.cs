@@ -4,7 +4,8 @@ using System.Text.RegularExpressions;
 namespace EWLayout.Core;
 
 /// <summary>
-/// Writes the EuroScope files EW windows start with. The user's own files are only read.
+/// Writes the EuroScope files EW windows start with. The user's own files are only read, except
+/// EW's marked block in other plug-ins' "&lt;name&gt;SettingsLocal.txt" (<see cref="WritePluginSettings"/>).
 /// </summary>
 public static partial class ProfileFiles
 {
@@ -121,6 +122,63 @@ public static partial class ProfileFiles
             $"RecentFiles\tRecent1\t{s.MainASR}",
             .. pluginLines]);
         return prf;
+    }
+
+    internal const string PluginBlockStart = "// EuroWrapper start: rewritten on every Apply from PluginSettings in EW\\settings.json";
+    internal const string PluginBlockEnd = "// EuroWrapper end";
+
+    /// <summary>
+    /// Puts <see cref="LayoutSettings.PluginSettings"/> into "&lt;name&gt;SettingsLocal.txt" beside each
+    /// plug-in DLL the profiles load, as a block before the first airport section that EW replaces each time; a plug-in with no
+    /// settings loses its block. Plug-ins read these files when they load, so only windows started after this get them.
+    /// </summary>
+    public static void WritePluginSettings(LayoutSettings s, IProgress<string> progress)
+    {
+        var dlls = new[] { s.Profile, s.EffectiveMainProfile }
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(InFull)
+            .Select(l => PluginDll().Match(l))
+            .Where(m => m.Success)
+            .Select(m => m.Groups[1].Value)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var settings = new Dictionary<string, IReadOnlyDictionary<string, string>>(s.PluginSettings, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var name in settings.Keys.Where(k => !dlls.Any(d => Path.GetFileNameWithoutExtension(d).Equals(k, StringComparison.OrdinalIgnoreCase))))
+            progress.Report($"PluginSettings: no plug-in {name}.dll in {Path.GetFileName(s.Profile)}; its settings are left out.");
+
+        foreach (var dll in dlls)
+        {
+            var name = Path.GetFileNameWithoutExtension(dll);
+            var file = Path.Combine(Path.GetDirectoryName(dll)!, $"{name}SettingsLocal.txt");
+            var values = settings.GetValueOrDefault(name) ?? new Dictionary<string, string>();
+            var old = File.Exists(file) ? Latin1.ReadAllLines(file) : null;
+            if (old is null && (values.Count == 0 || !Directory.Exists(Path.GetDirectoryName(file)))) continue;
+
+            var kept = WithoutPluginBlock(old ?? []).ToList();
+            // Lines after a "[ICAO]" header belong to that airport, so the block goes after the
+            // global settings, before the first section.
+            var at = kept.FindIndex(l => SectionHeader().IsMatch(l));
+            if (at < 0) at = kept.Count;
+            string[] lines = [
+                .. kept[..at],
+                .. values.Count == 0 ? Array.Empty<string>() : [PluginBlockStart, .. values.Select(v => $"{v.Key}={v.Value}"), PluginBlockEnd],
+                .. kept[at..]];
+            if (old is not null && old.SequenceEqual(lines, StringComparer.Ordinal)) continue;
+            Latin1.WriteAllLines(file, lines);
+            progress.Report(values.Count == 0 ? $"Removed EuroWrapper's settings from {file}" : $"Set {string.Join(", ", values.Keys)} in {file}");
+        }
+    }
+
+    private static IEnumerable<string> WithoutPluginBlock(string[] lines)
+    {
+        var inBlock = false;
+        foreach (var l in lines)
+        {
+            if (l.StartsWith("// EuroWrapper start", StringComparison.Ordinal)) inBlock = true;
+            else if (inBlock && l == PluginBlockEnd) inBlock = false;
+            else if (!inBlock) yield return l;
+        }
     }
 
     /// <summary>"&lt;lat&gt; &lt;lon&gt; &lt;px per metre&gt; &lt;top&gt; &lt;bottom&gt;" for ".ew view" and the ASR's EuroWrapper:View.</summary>
@@ -324,6 +382,12 @@ public static partial class ProfileFiles
 
     [GeneratedRegex(@"^Plugins\tPlugin(\d+)\t", RegexOptions.IgnoreCase)]
     private static partial Regex PluginNumber();
+
+    [GeneratedRegex(@"^\s*\[.*\]\s*$")]
+    private static partial Regex SectionHeader();
+
+    [GeneratedRegex(@"^Plugins\tPlugin\d+\t(.+\.dll)$", RegexOptions.IgnoreCase)]
+    private static partial Regex PluginDll();
 
     [GeneratedRegex(@"^[A-Z]+$", RegexOptions.IgnoreCase)]
     private static partial Regex SectionName();
