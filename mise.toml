@@ -6,6 +6,11 @@ dotnet = "10"
 python = "3.15"
 "github:linebender/resvg" = "0.50"
 
+[env]
+# Toolbars started here are development builds: they don't ask GitHub for releases or offer to
+# replace themselves with one.
+EW_NO_UPDATE_CHECK = "1"
+
 [tasks.build]
 description = "Build the EuroScope plug-in (toolbar/plugin/bin/EWPlugin.dll)"
 run = "pwsh -NoProfile -File toolbar/plugin/build.ps1 Plugin"
