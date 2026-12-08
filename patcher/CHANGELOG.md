@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/thor/eurowrapper/compare/patcher-v0.1.0...patcher-v0.1.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **patcher:** group patches by EuroScope and toolbar use ([3e341eb](https://github.com/thor/eurowrapper/commit/3e341eb3388fa556c72c92b11285c307f668b268))
+
 ## 0.1.0 (2026-12-08)
 
 
