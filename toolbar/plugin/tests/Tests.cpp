@@ -20,6 +20,7 @@
 #include <numbers>
 #include <source_location>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -576,6 +577,71 @@ struct FakeReport {
 };
 static_assert(offsetof(FakeReport, at) == 0x10 && offsetof(FakeReport, heading) == 0x48);
 
+// caves/DistanceLabel.asm's labelAngle, called as the label's patched site calls it: ESI the line,
+// whose drawn ends' pixels are ints at +38h; XMM0 the heading, XMM1 the rotation times 180, XMM6 pi,
+// and the others values the label still needs. Returns XMM0 to XMM7 after it.
+std::array<double, 8> callLabelAngle(std::uint32_t entry, const void* line, double heading, double rotationTimes180) {
+    std::array<double, 8> in{heading, rotationTimes180, 10, 11, 12, 13, std::numbers::pi, 15};
+    std::array<double, 8> out{};
+    double* const inXmm = in.data();
+    double* const outXmm = out.data();
+    __asm {
+        mov   eax, inXmm
+        movsd xmm0, qword ptr [eax]
+        movsd xmm1, qword ptr [eax+8]
+        movsd xmm2, qword ptr [eax+16]
+        movsd xmm3, qword ptr [eax+24]
+        movsd xmm4, qword ptr [eax+32]
+        movsd xmm5, qword ptr [eax+40]
+        movsd xmm6, qword ptr [eax+48]
+        movsd xmm7, qword ptr [eax+56]
+        push  esi
+        mov   esi, line
+        call  entry
+        pop   esi
+        mov   eax, outXmm
+        movsd qword ptr [eax], xmm0
+        movsd qword ptr [eax+8], xmm1
+        movsd qword ptr [eax+16], xmm2
+        movsd qword ptr [eax+24], xmm3
+        movsd qword ptr [eax+32], xmm4
+        movsd qword ptr [eax+40], xmm5
+        movsd qword ptr [eax+48], xmm6
+        movsd qword ptr [eax+56], xmm7
+    }
+    return out;
+}
+
+void exeDistanceLabel(std::uint32_t base) {
+    const std::uint32_t site = base + 0x34643;
+    const std::uint32_t cave = base + 0x38D000 + 0x540;
+    expect(*reinterpret_cast<const std::uint8_t*>(site) == 0xE8 && site + 5 + *reinterpret_cast<const std::int32_t*>(site + 1) == cave,
+           "the label's angle calls labelAngle");
+    struct FakeLine {
+        std::byte unused[0x38];
+        std::int32_t pixels[4];  // start x, y, B x, y
+    };
+    static_assert(offsetof(FakeLine, pixels) == 0x38);
+    const auto angleOf = [&](std::int32_t dx, std::int32_t dy) {
+        FakeLine line{};
+        line.pixels[0] = 500;
+        line.pixels[1] = 400;
+        line.pixels[2] = 500 + dx;
+        line.pixels[3] = 400 + dy;
+        return callLabelAngle(cave, &line, 33, 7 * 180.0);
+    };
+    for (const auto& [dx, dy, want] : {std::tuple{100, 0, 90.0}, std::tuple{0, -100, 0.0}, std::tuple{0, 100, 180.0},
+                                       std::tuple{-100, 0, -90.0}, std::tuple{100, -100, 45.0}}) {
+        const auto out = angleOf(dx, dy);
+        expect(close(out[0], want), std::format("({}, {}) on screen is {} degrees, got {}", dx, dy, want, out[0]));
+        expect(out[2] == 10 && out[3] == 11 && out[4] == 12 && out[5] == 13 && out[6] == std::numbers::pi && out[7] == 15,
+               "XMM2 to XMM7 kept");
+    }
+    // Both ends on one pixel: what the replaced instructions computed, the heading less the rotation.
+    const auto same = angleOf(0, 0);
+    expect(close(same[0], 33 - 7 * 180.0 / std::numbers::pi), std::format("a zero-length line keeps EuroScope's angle, got {}", same[0]));
+}
+
 // The Stereographic patch's hooks in caves/Magnetic.asm: two of EuroScope's own functions that read
 // the variation, called as their callers call them, and the shared `correction` as each stub calls it.
 void exeMagneticSites(std::uint32_t base) {
@@ -898,6 +964,7 @@ void exeProjectionMatches(const std::wstring& path, ExeProjection::Kind expected
         exeFindsGrabCentre(base, toPlane, fromPlane);
         exeMagneticHeadings(base);
         exeMagneticSites(base);
+        exeDistanceLabel(base);
     } else {
         expect(!installMagneticModel(base, fakeMagneticModel), "an exe without the patch keeps its sector variation");
     }

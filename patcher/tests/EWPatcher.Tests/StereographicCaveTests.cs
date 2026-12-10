@@ -84,6 +84,20 @@ public class StereographicCaveTests
     }
 
     [Fact]
+    public void DistanceLabelCallsItsCaveOnlyWithStereographic()
+    {
+        // The label's angle (0x434643, file offset 0x33A43) calls labelAngle at .esrsz + 0x540.
+        var with = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic);
+        Assert.Equal(0xE8, with[0x33A43]);
+        Assert.Equal(PatchSection.Va + 0x540, 0x434643 + 5 + BitConverter.ToInt32(with, 0x33A44));
+        Assert.Equal([0x90, 0x90, 0x90], with[0x33A48..0x33A4B]);
+        Assert.True(DistanceLabelPatch.Patch.SectionEnd <= 0x600, "stays clear of LoadingNotification's range");
+
+        var without = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Borderless);
+        Assert.Equal(Convert.FromHexString("F20F5ECEF20F5CC1"), without.AsSpan(0x33A43, 8).ToArray());
+    }
+
+    [Fact]
     public void FollowDragRebasesTheDragWhereTheMapIsRedrawn()
     {
         // EuroScope's DrawSpecialElementsOnBitmapBeforeMap override (0x43BDE0, file offset 0x3B1E0)
