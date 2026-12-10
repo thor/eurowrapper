@@ -35,7 +35,7 @@ public class RelocationTests
         var original = RealImage.Require();
         var removed = RelocatedFileOffsets(original).Except(RelocatedFileOffsets(EuroScopeImage.Apply(original, Patches.Stereographic))).ToHashSet();
         var calls = StereographicPatch.Patch.Sites.Where(s => s.Name.EndsWith("-> curveAddCoord", StringComparison.Ordinal)).ToList();
-        Assert.Equal(21, calls.Count);
+        Assert.Equal(18, calls.Count);
         // Each call's operand, the IAT slot's address, is the 4 bytes after its FF 15.
         Assert.Equal(calls.SelectMany(c => Enumerable.Range(c.Offset + 2, 4)).ToHashSet(), removed);
     }

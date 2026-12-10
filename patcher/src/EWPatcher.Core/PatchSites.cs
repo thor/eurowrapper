@@ -6,7 +6,7 @@ internal static class PatchSites
     public const int OriginalSize = PatchSection.FileOffset;
 
     // A patch comes after the patch it requires, so its bytes win the sites they share.
-    public static readonly IReadOnlyList<Patch> Patches = [BorderlessPatch.Patch, StereographicPatch.Patch, MagneticPatch.Patch, DistanceLabelPatch.Patch,HideableStatusLinePatch.Patch, LoadingNotificationPatch.Patch, FollowDragPatch.Patch];
+    public static readonly IReadOnlyList<Patch> Patches = [BorderlessPatch.Patch, StereographicPatch.Patch, MagneticPatch.Patch, DistanceLabelPatch.Patch, SectorRebuildPatch.Patch, HideableStatusLinePatch.Patch, LoadingNotificationPatch.Patch, FollowDragPatch.Patch];
 
     /// <summary>Every patch in <paramref name="applied"/> has the patches it requires.</summary>
     public static bool IsValid(Patches applied) =>

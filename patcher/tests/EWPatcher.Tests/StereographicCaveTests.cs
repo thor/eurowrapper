@@ -98,6 +98,33 @@ public class StereographicCaveTests
     }
 
     [Fact]
+    public void RebuildsEmptyTheirPolygonsFirst()
+    {
+        // Each rebuild's entry (0x422820, 0x4C3EC0) jumps to its cave at .esrsz + 0x590, which jumps
+        // back after the 6 bytes it replaced.
+        var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic);
+        var code = SectorRebuildPatch.Patch.SectionCode;
+        foreach (var (offset, entry, back, jumpBack) in new[] { (0x21C20, 0x000, 0x422826, 0x63), (0xC32C0, 0x029, 0x4C3EC6, 0x40) })
+        {
+            Assert.Equal(0xE9, bytes[offset]);
+            Assert.Equal(PatchSection.Va + 0x590 + entry, offset + Patch.TextFileToVa + 5 + BitConverter.ToInt32(bytes, offset + 1));
+            Assert.Equal(0x90, bytes[offset + 5]);
+            Assert.Equal(0xE9, code[jumpBack]);
+            Assert.Equal(back, PatchSection.Va + 0x590 + jumpBack + 5 + BitConverter.ToInt32(code, jumpBack + 1));
+        }
+        Assert.True(SectorRebuildPatch.Patch.SectionEnd <= 0x600, "stays clear of LoadingNotification's range");
+    }
+
+    [Fact]
+    public void PolygonsInDegreesKeepEuroScopesAddCoord()
+    {
+        // These three fill polygons with longitude and latitude, not plane coordinates.
+        var bytes = EuroScopeImage.Apply(RealImage.Require(), Patches.Stereographic);
+        foreach (var offset in new[] { 0x21EF2, 0x220C7, 0xC3442 })
+            Assert.Equal(Convert.FromHexString("FF1564F15500"), bytes.AsSpan(offset, 6).ToArray());
+    }
+
+    [Fact]
     public void FollowDragRebasesTheDragWhereTheMapIsRedrawn()
     {
         // EuroScope's DrawSpecialElementsOnBitmapBeforeMap override (0x43BDE0, file offset 0x3B1E0)

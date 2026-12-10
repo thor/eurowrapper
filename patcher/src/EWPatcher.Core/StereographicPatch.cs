@@ -18,9 +18,13 @@ namespace EWPatcher.Core;
   but past .data's VirtualSize; only FollowDragPatch hooks it. The replaced instructions aren't
   relocated.
 
-  Lines along parallels: EuroScope's 21 `call [CChxLine::AddCoord]` as it builds the map become
+  Lines along parallels: 18 of EuroScope's `call [CChxLine::AddCoord]` as it builds the map become
   `call curveAddCoord`, which adds points along the parallel between two points on it. Those calls'
-  operands were relocated, so the patch also turns their .reloc entries into padding (type 0).
+  operands were relocated, so the patch also turns their .reloc entries into padding (type 0). Three
+  more AddCoord calls in the same functions (0x422AF2, 0x422CC7, 0x4C4042) fill polygons with
+  longitude and latitude in degrees, not plane coordinates, so they stay as they are.
+  SectorRebuildPatch empties the polygons that the two rebuilds refill by index, so the added points
+  never go stale.
 
   Magnetic headings on the distance tool: its label (0x434130) adds the sector file's one variation
   to both headings. Two jumps there call magneticCorrection and backHeading, which use the EW
@@ -47,13 +51,13 @@ internal static class StereographicPatch
         "81EC84000000894C24288D4710508D4C2404E87FFAFFFFDD4670DC8680000000DC8BD0010000DD542474DC6F10DD5C2418DD4678DC8688000000DC8BD0010000DD54247CDC6F18DD5C24208D442474508B4C242CE83DFAFFFF8D93A00100008B4C2428DD01DD5C2444DD4108DC0AD9FBDD5C2454DD5C244CDD442418D8C8DD442420D8C8DEC1D9FADD4208D9F3D8C0D9FBDD5C2434DD5C242CDD442418DD442420D9F3DD5C243CDD44243CD9FFDC4C242CDD442434D9C1D8C8D9C1D8C8DEC1D9FAD9CAD9C9D9F3DD442408DC0AD9FED8F2DDDAD9C9D9C0D8C8D9E8DEE1D9EEDBF1DAC1DDD9D9FAD9F3D8E1D9C1D8C0D8C1D9EBDEE1DDDAE819FBFFFFD9C9E812FBFFFFD9C9E86B000000DD5C246CDD5C2464DD5C245CE85A000000DD44246CDFF17212DDD8DDD8DDD8DD44245CDD442464DD44246CD9E8D9E0DFF1DDD87206DDD8DDD8EB1B8B4C2428DD4218D9C9D9F5DFE0F6C40475F7DDD9DD19DC32DD5908DD442418DD5F10DD442420DD5F1881C484000000C3D9C0D9FBDD442440D9FEDC4C2430DEC9D9C9DD44240CDC0AD9FEDEC9DC6C2438D9F3DC32DC6C2404D9C0DC642448DC0AD9FFD9C2D9FFDEC9DC4C2458D9C2D9FEDC4C2450DEC1D9C2D9E1D9EBDC4A30DC4228DFF1DDD87303DC6218C3"
     );
 
-    // EuroScope's `call [CChxLine::AddCoord]` as it builds the map's lines (in 0x422820, 0x4C3EC0,
-    // 0x4C4250, 0x4C4700, 0x4C4C60, 0x4EF160), each with the .reloc entry (IMAGE_REL_BASED_HIGHLOW)
-    // for its operand: file offsets, and the entry as the original has it.
+    // EuroScope's `call [CChxLine::AddCoord]` as it builds the map's lines from projected points (in
+    // 0x422820, 0x4C3EC0, 0x4C4250, 0x4C4700, 0x4C4C60, 0x4EF160), each with the .reloc entry
+    // (IMAGE_REL_BASED_HIGHLOW) for its operand: file offsets, and the entry as the original has it.
     private static readonly (int Call, int Relocation, ushort Entry)[] AddCoordCalls =
     [
-        (0x21D48, 0x35C208, 0x394A), (0x21E96, 0x35C20E, 0x3A98), (0x21EF2, 0x35C210, 0x3AF4), (0x2206A, 0x35C216, 0x3C6C),
-        (0x220C7, 0x35C218, 0x3CC9), (0xC33E5, 0x365FFA, 0x3FE7), (0xC3442, 0x366004, 0x3044), (0xC375D, 0x36602E, 0x335F),
+        (0x21D48, 0x35C208, 0x394A), (0x21E96, 0x35C20E, 0x3A98), (0x2206A, 0x35C216, 0x3C6C),
+        (0xC33E5, 0x365FFA, 0x3FE7), (0xC375D, 0x36602E, 0x335F),
         (0xC3B9E, 0x366072, 0x37A0), (0xC3BDA, 0x366074, 0x37DC), (0xC418E, 0x3660C0, 0x3D90), (0xC41B6, 0x3660C2, 0x3DB8),
         (0xC4519, 0x366108, 0x311B), (0xC456D, 0x36610A, 0x316F), (0xC494F, 0x36614C, 0x3551), (0xC49A3, 0x36614E, 0x35A5),
         (0xC4ADF, 0x36615E, 0x36E1), (0xC4B43, 0x366162, 0x3745), (0xC4E5F, 0x36619A, 0x3A61), (0xC4EB3, 0x36619C, 0x3AB5),
