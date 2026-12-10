@@ -40,9 +40,32 @@ Pick the ones you like:
 
 EuroScope draws the map flat, which stretches it east–west the further you get from the centre. Centre on Oslo Gardermoen, and a heading at Tromsø is drawn 10° off and the airspace there is 43% too wide.
 
-The Stereographic patch fixes that: headings come out true and circles stay round. North tilts slightly away from the centre, just as on a real radar display. When you let go of a drag, the centre moves to the middle of the window, so north points straight up wherever you're looking. Turn on **Centre follows while dragging** to have it follow along during the drag too, about ten times a second, at some cost to smoothness. Lines along a parallel, such as the border north of Svalbard along 82° N, now curve with it, as they should.
+The Stereographic patch fixes that: headings come out true and circles stay round. North tilts slightly away from the centre, just as on a real radar display. When you let go of a drag, the centre moves to the middle of the window, so north points straight up wherever you're looking. Turn on **Centre follows while dragging** to have it follow along during the drag too, about ten times a second, at some cost to smoothness.
 
-Plug-ins that hook the same map functions conflict with the patch, and plug-ins that assume north is straight up draw slightly off. It hasn't been tested with TopSky yet. [docs/euroscope/stereographic.md](docs/euroscope/stereographic.md) explains how it works.
+Plug-ins that hook the same map functions conflict with the patch, and plug-ins that assume north is straight up draw slightly off.
+
+#### Curved lines
+
+On a globe-correct map, great circles and parallels curve, but EuroScope and TopSky join a line's ends with a straight stroke. The Stereographic patch and EuroWrapper's plug-in curve them:
+
+| Line | Drawn | Needs |
+|---|---|---|
+| **Sector file lines along a parallel**, such as 82° N north of Svalbard | Along the parallel | Patch |
+| **Distance tool labels** | Along their line | Patch |
+| **TopSky maps** (`COORDLINE`, `COORDPOLY`, `LINE`) and the sector file items TopSky draws | Edges along a parallel follow it | Patch and plug-in |
+| **Distance tool** | Along the great circle | Patch and plug-in |
+| **TopSky QDM, SEP and FPLSEP** | Along the great circle | Patch and plug-in |
+
+The plug-in curves lines in EuroWrapper's windows, all on at start. In a window:
+
+```text
+.ew curve                                          shows which are on
+.ew curve maps|separation|qdm|distance|all on|off  switches them until the window closes
+```
+
+Limits:
+- TopSky lines curve only with the ENOR package's TopSky.dll. With another build, the plug-in says so in its chat tab.
+- With `Vector_QDM_RhumbLine` set, QDM lines stay straight.
 
 ### Patch EuroScope
 
