@@ -1,6 +1,7 @@
 #include "../src/Channel.h"
 #include "../src/CodePatch.h"
 #include "../src/Command.h"
+#include "../src/Curve.h"
 #include "../src/ExeMagnetic.h"
 #include "../src/ExeProjection.h"
 #include "../src/Geo.h"
@@ -17,6 +18,7 @@
 #include <utility>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <numbers>
 #include <source_location>
 #include <string_view>
@@ -141,9 +143,113 @@ void parsesStatusLine() {
            "status line modes match the patch");
 }
 
+void parsesCurve() {
+    const auto report = commandOf(parseCommand(".ew curve"));
+    expect(report && std::holds_alternative<ReportCurves>(*report), "curve alone reports");
+    const auto maps = commandOf(parseCommand(".ew curve maps off"));
+    expect(maps && std::get<SetCurve>(*maps) == SetCurve{CurveTool::Maps, false}, "curve maps off");
+    const auto all = commandOf(parseCommand(".ew curve all on"));
+    expect(all && std::get<SetCurve>(*all) == SetCurve{std::nullopt, true}, "curve all on");
+    for (const CurveTool tool : curveTools) {
+        const auto named = commandOf(parseCommand(std::format(".ew curve {} on", describe(tool))));
+        expect(named && std::get<SetCurve>(*named) == SetCurve{tool, true}, describe(tool));
+    }
+    expect(isError(parseCommand(".ew curve maps")), "curve needs on or off");
+    expect(isError(parseCommand(".ew curve rings on")), "unknown tool");
+    expect(isError(parseCommand(".ew curve maps yes")), "on or off only");
+}
+
 constexpr double radiansPerDegree = std::numbers::pi / 180.0;
 const LatLon gardermoen{Degrees{60.1939}, Degrees{11.1004}};
 const LatLon tromso{Degrees{69.6833}, Degrees{18.9189}};
+
+LatLon moved(LatLon from, double bearingDegrees, double distanceNm);
+double greatCircleNm(LatLon a, LatLon b);
+
+bool samePosition(LatLon a, LatLon b, double tolerance = 1e-9) {
+    return std::abs(a.latitude.value - b.latitude.value) <= tolerance &&
+           std::abs(std::remainder(a.longitude.value - b.longitude.value, 360.0)) <= tolerance;
+}
+
+void interpolatesGreatCircles() {
+    const LatLon a{Degrees{0}, Degrees{0}};
+    const LatLon b{Degrees{0}, Degrees{90}};
+    expect(samePosition(greatCircleAt(a, b, 0), a) && samePosition(greatCircleAt(a, b, 1), b), "great circle ends");
+    expect(samePosition(greatCircleAt(a, b, 0.5), {Degrees{0}, Degrees{45}}), "along the equator");
+    // Across the antimeridian, the short way.
+    const LatLon west{Degrees{10}, Degrees{170}};
+    const LatLon east{Degrees{10}, Degrees{-170}};
+    const LatLon middle = greatCircleAt(west, east, 0.5);
+    expect(std::abs(std::remainder(middle.longitude.value - 180, 360.0)) <= 1e-9 && middle.latitude.value > 10, "antimeridian, bulging poleward");
+    // Every point is on the great circle: the distances add up.
+    for (const double f : {0.1, 0.37, 0.8}) {
+        const LatLon point = greatCircleAt(gardermoen, tromso, f);
+        expect(approximately(greatCircleNm(gardermoen, point) + greatCircleNm(point, tromso), greatCircleNm(gardermoen, tromso), 1e-6),
+               "on the great circle");
+        expect(approximately(greatCircleNm(gardermoen, point), f * greatCircleNm(gardermoen, tromso), 1e-6), "at its fraction");
+    }
+}
+
+void interpolatesParallels() {
+    const LatLon a{Degrees{82}, Degrees{0}};
+    const LatLon b{Degrees{82}, Degrees{30}};
+    expect(sameLatitude(a, b) && !sameLatitude(a, {Degrees{82.001}, Degrees{30}}), "same latitude");
+    expect(samePosition(parallelAt(a, b, 0.5), {Degrees{82}, Degrees{15}}), "along the parallel");
+    expect(samePosition(parallelAt({Degrees{70}, Degrees{170}}, {Degrees{70}, Degrees{-170}}, 0.5), {Degrees{70}, Degrees{180}}),
+           "the short way round");
+}
+
+// BOAS's 82 N line from 000 to 030 E (TopSkyMapsLocal.txt), drawn around Gardermoen at 0.05 NM a pixel.
+void bendsLinesInPixels() {
+    const Stereographic projection{gardermoen};
+    constexpr double pixelsPerNm = 20;
+    const auto toPixels = [&](LatLon point) {
+        const PlaneNm plane = projection.forward(point);
+        return PixelPoint{Pixels{plane.x * pixelsPerNm}, Pixels{-plane.y * pixelsPerNm}};
+    };
+    const auto toPlane = [&](Pixels x, Pixels y) { return PlaneNm{x.value / pixelsPerNm, -y.value / pixelsPerNm}; };
+    const LatLon a{Degrees{82}, Degrees{0}};
+    const LatLon b{Degrees{82}, Degrees{30}};
+    std::vector<PixelPoint> curve;
+    expect(appendCurve(toPixels(a), toPixels(b), [&](double f) { return parallelAt(a, b, f); }, toPixels, curve), "the parallel is drawable");
+    expect(curve.size() > 2 && curve.size() <= 1024, std::format("the parallel is split ({} pieces)", curve.size()));
+    expect(approximately(curve.back().x.value, toPixels(b).x.value) && approximately(curve.back().y.value, toPixels(b).y.value),
+           "ends on the given end");
+    PixelPoint previous = toPixels(a);
+    for (const PixelPoint& point : curve) {
+        const LatLon at = projection.inverse(toPlane(point.x, point.y));
+        expect(approximately(at.latitude.value, 82, 1e-6), "every point on 82 N");
+        // Each piece's middle is within the tolerance of the parallel.
+        const LatLon middle = projection.inverse(toPlane((previous.x + point.x) / 2, (previous.y + point.y) / 2));
+        const double offPx = std::abs(middle.latitude.value - 82) * 60 * pixelsPerNm;
+        expect(offPx <= curveTolerance.value * 1.01, std::format("piece within the tolerance ({:.3f} px)", offPx));
+        previous = point;
+    }
+
+    // A great circle through the projection's centre is straight: one piece.
+    const LatLon north = moved(gardermoen, 0, 300);
+    curve.clear();
+    expect(appendCurve(toPixels(gardermoen), toPixels(north), [&](double f) { return greatCircleAt(gardermoen, north, f); }, toPixels, curve),
+           "a line through the centre is drawable");
+    expect(curve.size() == 1, "a straight line stays one piece");
+}
+
+// A point the screen can't take (near the antipode, or not finite) gives up the curve, so the caller
+// draws its straight line rather than spikes.
+void refusesUndrawablePoints() {
+    const LatLon a{Degrees{0}, Degrees{0}};
+    const LatLon b{Degrees{0}, Degrees{90}};
+    const PixelPoint from{Pixels{0}, Pixels{0}};
+    const PixelPoint to{Pixels{100}, Pixels{0}};
+    std::vector<PixelPoint> curve;
+    const auto offScreen = [](LatLon) { return PixelPoint{Pixels{2e6}, Pixels{0}}; };
+    expect(!appendCurve(from, to, [&](double f) { return greatCircleAt(a, b, f); }, offScreen, curve), "beyond the pixel range");
+    const auto nan = [](LatLon) { return PixelPoint{Pixels{std::numeric_limits<double>::quiet_NaN()}, Pixels{0}}; };
+    expect(!appendCurve(from, to, [&](double f) { return greatCircleAt(a, b, f); }, nan, curve), "not finite");
+    expect(!appendCurve(from, PixelPoint{Pixels{1e7}, Pixels{0}}, [&](double f) { return greatCircleAt(a, b, f); },
+                        [](LatLon) { return PixelPoint{Pixels{1}, Pixels{0}}; }, curve),
+           "an end beyond the range");
+}
 
 // The spherical direct problem, as EuroScope's CEuroScopeCoord::Move solves it.
 LatLon moved(LatLon from, double bearingDegrees, double distanceNm) {
@@ -991,7 +1097,8 @@ int main(int argc, char** argv) {
                                                     stereographicKeepsHeadingsFarFromCentre, stereographicRadiusFollowsDistance,
                                                     stereographicStaysFiniteAtAntipode, formatsSectorCoordinates, magneticModelMatchesNoaa, decimalYearCountsTheYear, matchesRelocatedCode,
                                                     encodesJumps, equirectangularIsEuroScopes,
-                                                    centresViewInStereographicPlane};
+                                                    centresViewInStereographicPlane, parsesCurve, interpolatesGreatCircles,
+                                                    interpolatesParallels, bendsLinesInPixels, refusesUndrawablePoints};
     for (const auto& test : tests) test();
     // `--sdk <EuroScopePlugInDll.dll>`: also the SDK's magnetic hooks, against the shipped DLL.
     if (argc == 3 && std::string_view{argv[1]} == "--sdk") {

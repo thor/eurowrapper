@@ -77,6 +77,17 @@ ParseResult parseStatusLine(std::span<const std::string_view> args) {
     return std::unexpected{ParseError{".ew statusline shown|chatonly|hidden"}};
 }
 
+ParseResult parseCurve(std::span<const std::string_view> args) {
+    if (args.empty()) return Command{ReportCurves{}};
+    const ParseError error{".ew curve [maps|separation|qdm|distance|all on|off]"};
+    if (args.size() != 2 || (args[1] != "on" && args[1] != "off")) return std::unexpected{error};
+    const bool on = args[1] == "on";
+    if (args[0] == "all") return Command{SetCurve{std::nullopt, on}};
+    const auto tool = curveToolNamed(args[0]);
+    if (!tool) return std::unexpected{error};
+    return Command{SetCurve{tool, on}};
+}
+
 }  // namespace
 
 std::optional<ParseResult> parseCommand(std::string_view line) {
@@ -94,6 +105,7 @@ std::optional<ParseResult> parseCommand(std::string_view line) {
     if (verb == "ready" && rest.empty()) return Command{QueryReady{}};
     if (verb == "dcenter") return parseCentre(rest);
     if (verb == "statusline") return parseStatusLine(rest);
+    if (verb == "curve") return parseCurve(rest);
     return std::unexpected{ParseError{std::string{usage}}};
 }
 

@@ -2,6 +2,7 @@
 
 #include "CommandLine.h"
 #include "Plugin.h"
+#include "TopSkyCurves.h"
 
 #include <algorithm>
 #include <format>
@@ -64,6 +65,15 @@ protocol::Reply Screen::execute(const Command& command) {
                           },
                           [this](const QueryReady&) { return asrLoaded_ ? Reply::Ok : Reply::NotReady; },
                           [this](const SetStatusLine& set) { return plugin_.setStatusLine(set.mode); },
+                          [this](const SetCurve& set) {
+                              const Reply reply = plugin_.setCurve(set);
+                              report(plugin_.curvesStatus());
+                              return reply;
+                          },
+                          [this](const ReportCurves&) {
+                              report(plugin_.curvesStatus());
+                              return Reply::Ok;
+                          },
                       },
                       command);
 }
@@ -100,6 +110,9 @@ void Screen::loadFromAsr() {
 
 void Screen::OnRefresh(HDC, int phase) {
     if (phase != EuroScopePlugIn::REFRESH_PHASE_AFTER_LISTS) return;
+    // The last phase: TopSky has drawn this refresh, or will project again before it draws.
+    forgetTopSkyProjections();
+    plugin_.hookTopSkyWhenLoaded();
     // The first refresh after the ASR loads: the window is up and its command line exists.
     if (asrLoaded_) {
         plugin_.collapseStartupChat();
@@ -166,7 +179,7 @@ std::string Screen::status() {
     const EuroScopePlugIn::CPosition position = ConvertCoordFromPixelToPosition(middle);
     const POINT back = ConvertCoordFromPositionToPixel(position);
     text += std::format(" | probe ({},{}) -> {} -> ({},{})", middle.x, middle.y, sectorCoordinate(toLatLon(position)), back.x, back.y);
-    return text;
+    return text + " | " + plugin_.curvesStatus();
 }
 
 void Screen::report(std::string_view message) { Plugin::report(plugin_, message); }

@@ -37,12 +37,12 @@ $flags = '/nologo', '/std:c++latest', '/W4', '/WX', '/permissive-', '/EHsc', '/u
 
 if ($Target -ne 'Tests') {
     cl @flags /LD (Get-ChildItem "$src\*.cpp").FullName "/Fo$obj\plugin\" "/Fe$bin\EWPlugin.dll" `
-        /link /DLL "/IMPLIB:$obj\plugin\EWPlugin.lib" "$sdk\EuroScopePlugInDll.lib"
+        /link /DLL "/IMPLIB:$obj\plugin\EWPlugin.lib" "$sdk\EuroScopePlugInDll.lib" gdi32.lib
     "Built $bin\EWPlugin.dll"
 }
 
 if ($Target -ne 'Plugin') {
-    $tested = 'Geo', 'Command', 'Channel', 'Projection', 'CodePatch', 'ExeProjection', 'ExeMagnetic', 'Magnetic', 'SdkMagnetic' | ForEach-Object { "$src\$_.cpp" }
+    $tested = 'Geo', 'Command', 'Curve', 'Channel', 'Projection', 'CodePatch', 'ProcessMemory', 'ExeProjection', 'ExeMagnetic', 'Magnetic', 'SdkMagnetic' | ForEach-Object { "$src\$_.cpp" }
     cl @flags "$PSScriptRoot\tests\Tests.cpp" @tested "/Fo$obj\tests\" "/Fe$bin\EWPluginTests.exe"
     & "$bin\EWPluginTests.exe" --sdk "$sdk\EuroScopePlugInDll.dll"
 }

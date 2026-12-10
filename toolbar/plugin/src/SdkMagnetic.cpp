@@ -1,6 +1,7 @@
 #include "SdkMagnetic.h"
 
 #include "CodePatch.h"
+#include "ProcessMemory.h"
 #include "Win32.h"
 
 #include <array>
@@ -84,19 +85,11 @@ bool isOriginal(std::uint32_t base, const CodeSite& site) {
                            base - sdkPreferredBase);
 }
 
-void writeCode(std::uint32_t address, std::span<const std::uint8_t> bytes) {
-    DWORD protection = 0;
-    VirtualProtect(reinterpret_cast<void*>(address), bytes.size(), PAGE_EXECUTE_READWRITE, &protection);
-    std::memcpy(reinterpret_cast<void*>(address), bytes.data(), bytes.size());
-    VirtualProtect(reinterpret_cast<void*>(address), bytes.size(), protection, &protection);
-    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(address), bytes.size());
-}
-
 template <typename Function>
-void hook(std::uint32_t base, const CodeSite& site, Function* replacement, std::array<std::uint8_t, jumpSize>& saved) {
+bool hook(std::uint32_t base, const CodeSite& site, Function* replacement, std::array<std::uint8_t, jumpSize>& saved) {
     const std::uint32_t at = base + site.rva;
     std::memcpy(saved.data(), reinterpret_cast<const void*>(at), saved.size());
-    writeCode(at, jumpInstruction(at, static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(replacement))));
+    return writeProtected(at, jumpInstruction(at, static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(replacement))));
 }
 
 }  // namespace
@@ -128,15 +121,22 @@ bool hookSdkMagnetic(std::uint32_t sdkBase, MagneticCorrection correction) {
     }
     hooked.base = sdkBase;
     hooked.correction = correction;
-    hook(sdkBase, directionTo, directionHook, hooked.directionBytes);
-    hook(sdkBase, reportedHeading, headingHook, hooked.headingBytes);
+    if (!hook(sdkBase, directionTo, directionHook, hooked.directionBytes)) {
+        hooked = {};
+        return false;
+    }
+    if (!hook(sdkBase, reportedHeading, headingHook, hooked.headingBytes)) {
+        (void)writeProtected(sdkBase + directionTo.rva, hooked.directionBytes);
+        hooked = {};
+        return false;
+    }
     return true;
 }
 
 void unhookSdkMagnetic(std::uint32_t sdkBase) {
     if (hooked.base != sdkBase || !sdkBase) return;
-    writeCode(sdkBase + directionTo.rva, hooked.directionBytes);
-    writeCode(sdkBase + reportedHeading.rva, hooked.headingBytes);
+    (void)writeProtected(sdkBase + directionTo.rva, hooked.directionBytes);
+    (void)writeProtected(sdkBase + reportedHeading.rva, hooked.headingBytes);
     hooked = {};
 }
 
