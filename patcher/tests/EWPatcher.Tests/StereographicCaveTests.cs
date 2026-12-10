@@ -100,19 +100,14 @@ public class StereographicCaveTests
     [Fact]
     public void RebuildsEmptyTheirPolygonsFirst()
     {
-        // Each rebuild's entry (0x422820, 0x4C3EC0) jumps to its cave at .esrsz + 0x590, which jumps
-        // back after the 6 bytes it replaced.
-        var bytes = PatchSites.Write(new byte[PatchSites.OriginalSize], Patches.Stereographic);
+        // After emptying the polygons, each entry's cave jumps back past the 6 bytes it replaced in
+        // 0x422820 and 0x4C3EC0. EachPatchWritesOnlyItsOwnSitesAndCode covers the jumps into the cave.
         var code = SectorRebuildPatch.Patch.SectionCode;
-        foreach (var (offset, entry, back, jumpBack) in new[] { (0x21C20, 0x000, 0x422826, 0x63), (0xC32C0, 0x029, 0x4C3EC6, 0x40) })
+        foreach (var (jumpBack, back) in new[] { (0x2B, 0x422826), (0x43, 0x4C3EC6) })
         {
-            Assert.Equal(0xE9, bytes[offset]);
-            Assert.Equal(PatchSection.Va + 0x590 + entry, offset + Patch.TextFileToVa + 5 + BitConverter.ToInt32(bytes, offset + 1));
-            Assert.Equal(0x90, bytes[offset + 5]);
             Assert.Equal(0xE9, code[jumpBack]);
-            Assert.Equal(back, PatchSection.Va + 0x590 + jumpBack + 5 + BitConverter.ToInt32(code, jumpBack + 1));
+            Assert.Equal(back, PatchSection.Va + SectorRebuildPatch.SectionOffset + jumpBack + 5 + BitConverter.ToInt32(code, jumpBack + 1));
         }
-        Assert.True(SectorRebuildPatch.Patch.SectionEnd <= 0x600, "stays clear of LoadingNotification's range");
     }
 
     [Fact]

@@ -38,8 +38,6 @@ caveStart:
 ; 0x422820: three arrays of airspace elements on `this`, each a pointer array with its count after it,
 ; and the polygon each element's positions are projected into: its point count at polygon + 0D4h.
 rebuildSectors:
-    push  esi
-    push  edi
     push  24h
     pop   eax
     mov   edx, 18h + LINE_COUNT
@@ -50,27 +48,28 @@ rebuildSectors:
     mov   al, 4Ch
     mov   edx, 20h + LINE_COUNT
     call  emptyPolygons
-    jmp   prologue
+    push  ebp
+    mov   ebp, esp
+    sub   esp, 4Ch
+    JMPVA SECTORS_BACK_VA
 
 ; 0x4C3EC0: the sector file's regions.
 rebuildRadar:
-    push  esi
-    push  edi
     push  24h
     pop   eax
     mov   edx, 20h + LINE_COUNT
     call  emptyPolygons
-    pop   edi
-    pop   esi
     push  ebp
     mov   ebp, esp
     sub   esp, 4Ch
     JMPVA RADAR_BACK_VA
 
 ; ECX = this, EAX = the array's offset in it (its count follows), EDX = the offset of the polygon's
-; point count in each element. Uses ESI and EDI; keeps ECX and EDX; returns EAX = 0, so the caller
-; can set the next offset in AL. EuroScope's own loops read the elements without a null check.
+; point count in each element. Keeps ECX, EDX, ESI and EDI; returns EAX = 0, so the caller can set the
+; next offset in AL. EuroScope's own loops read the elements without a null check.
 emptyPolygons:
+    push  esi
+    push  edi
     mov   esi, [ecx+eax]
     mov   edi, [ecx+eax+4]
 emptyNext:
@@ -80,15 +79,9 @@ emptyNext:
     and   dword ptr [eax+edx], 0
     jmp   emptyNext
 emptyDone:
-    xor   eax, eax
-    ret
-
-prologue:
     pop   edi
     pop   esi
-    push  ebp
-    mov   ebp, esp
-    sub   esp, 4Ch
-    JMPVA SECTORS_BACK_VA
+    xor   eax, eax
+    ret
 
 end

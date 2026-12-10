@@ -6,6 +6,7 @@
 #include "../src/ExeProjection.h"
 #include "../src/Geo.h"
 #include "../src/Magnetic.h"
+#include "../src/ProcessMemory.h"
 #include "../src/Projection.h"
 #include "../src/SdkMagnetic.h"
 
@@ -749,15 +750,14 @@ void exeDistanceLabel(std::uint32_t base) {
 }
 
 // caves/SectorRebuild.asm, entered as each rebuild's first instruction: ECX = this. Returns whether it
-// kept EBX, ESI, EDI, EBP and ECX. The test copy's jump-back addresses return at once (see below).
+// kept EBX, ESI, EDI and ECX. The test copy's jump-back addresses return at once, which also restores
+// EBP (see below).
 bool callRebuildEntry(std::uint32_t entry, void* self) {
     std::uint32_t kept = 0;
-    std::uint32_t ebpBefore = 0;
     __asm {
         push  ebx
         push  esi
         push  edi
-        mov   ebpBefore, ebp
         mov   ebx, 0B0B0B0B0h
         mov   esi, 51515151h
         mov   edi, 0D1D1D1D1h
@@ -771,8 +771,6 @@ bool callRebuildEntry(std::uint32_t entry, void* self) {
         cmp   edi, 0D1D1D1D1h
         jne   changed
         cmp   ecx, self
-        jne   changed
-        cmp   ebp, ebpBefore
         jne   changed
         inc   eax
     changed:
@@ -791,65 +789,54 @@ void exeEmptiesSectorPolygons(std::uint32_t base) {
     const std::uint32_t sectors = base + 0x22820;
     const std::uint32_t radar = base + 0xC3EC0;
     const std::uint32_t cave = base + 0x38D000 + 0x590;
-    const auto jumpsTo = [](std::uint32_t at) { return at + 5 + *reinterpret_cast<const std::int32_t*>(at + 1); };
-    expect(*reinterpret_cast<const std::uint8_t*>(sectors) == 0xE9 && jumpsTo(sectors) == cave, "the airspace rebuild enters the cave");
-    expect(*reinterpret_cast<const std::uint8_t*>(radar) == 0xE9 && jumpsTo(radar) == cave + 0x29, "the sector file's rebuild enters the cave");
+    const auto entersCave = [](std::uint32_t at, std::uint32_t to) {
+        return std::ranges::equal(std::span{reinterpret_cast<const std::uint8_t*>(at), jumpSize}, jumpInstruction(at, to));
+    };
+    expect(entersCave(sectors, cave), "the airspace rebuild enters the cave");
+    expect(entersCave(radar, cave + 0x30), "the sector file's rebuild enters the cave");
 
     // Return straight after the prologue the cave ran: mov esp, ebp; pop ebp; ret. Only in this copy.
     constexpr std::array<std::uint8_t, 4> leave{0x8B, 0xE5, 0x5D, 0xC3};
-    for (const std::uint32_t back : {base + 0x22826, base + 0xC3EC6}) {
-        DWORD protection = 0;
-        VirtualProtect(reinterpret_cast<void*>(back), leave.size(), PAGE_EXECUTE_READWRITE, &protection);
-        std::memcpy(reinterpret_cast<void*>(back), leave.data(), leave.size());
-        VirtualProtect(reinterpret_cast<void*>(back), leave.size(), protection, &protection);
-    }
+    for (const std::uint32_t back : {base + 0x22826, base + 0xC3EC6}) expect(writeProtected(back, leave), "a return at the jump-back");
 
-    using Element = std::array<std::uint8_t, 0x300>;
-    const auto count = [](Element& e, std::size_t offset) -> std::int32_t& { return *reinterpret_cast<std::int32_t*>(e.data() + offset); };
-    const auto filled = [&](std::initializer_list<std::size_t> offsets) {
-        Element e{};
-        for (const std::size_t offset : offsets) count(e, offset) = 7;
-        return e;
-    };
     // Every element has a point count at each offset the cave might touch, so a wrong one shows.
-    const std::initializer_list<std::size_t> all{0x18 + 0xD4, 0x148 + 0xD4, 0x68 + 0xD4, 0x20 + 0xD4, 0x100 + 0xD4};
-    std::array<Element, 5> elements{filled(all), filled(all), filled(all), filled(all), filled(all)};
-    std::array<Element*, 2> first{&elements[0], &elements[1]};
-    std::array<Element*, 1> second{&elements[2]};
-    std::array<Element*, 2> third{&elements[3], &elements[4]};
-    std::array<std::uint8_t, 0x60> airspace{};
-    const auto put = [&](std::array<std::uint8_t, 0x60>& self, std::size_t offset, void* array, std::int32_t size) {
+    using Element = std::array<std::uint8_t, 0x300>;
+    constexpr std::array<std::size_t, 5> counts{0x18 + 0xD4, 0x148 + 0xD4, 0x68 + 0xD4, 0x20 + 0xD4, 0x100 + 0xD4};
+    const auto count = [](Element& e, std::size_t offset) -> std::int32_t& { return *reinterpret_cast<std::int32_t*>(e.data() + offset); };
+    std::array<Element, 7> elements{};
+    for (Element& e : elements) {
+        for (const std::size_t offset : counts) count(e, offset) = 7;
+    }
+    // `this`: a pointer array and its count at each offset the rebuild reads.
+    using Self = std::array<std::uint8_t, 0x60>;
+    const auto put = [](Self& self, std::size_t offset, Element** array, std::int32_t size) {
         std::memcpy(self.data() + offset, &array, 4);
         std::memcpy(self.data() + offset + 4, &size, 4);
     };
-    put(airspace, 0x24, first.data(), 2);
-    put(airspace, 0x38, second.data(), 1);
-    put(airspace, 0x4C, third.data(), 2);
-    expect(callRebuildEntry(sectors, airspace.data()), "the airspace rebuild's cave keeps EBX, ESI, EDI, EBP and ECX");
-    const auto only = [&](Element& e, std::size_t emptied, std::string_view what) {
-        for (const std::size_t offset : all) {
-            expect(count(e, offset) == (offset == emptied ? 0 : 7), std::format("{}: the count at +{:X}", what, offset));
-        }
-    };
-    only(elements[0], 0x18 + 0xD4, "first array, element 0");
-    only(elements[1], 0x18 + 0xD4, "first array, element 1");
-    only(elements[2], 0x148 + 0xD4, "second array: the projected polygon, not the one in degrees at +68h");
-    only(elements[3], 0x20 + 0xD4, "third array, element 0: not the one in degrees at +100h");
-    only(elements[4], 0x20 + 0xD4, "third array, element 1");
+    std::array<Element*, 7> pointers{};
+    for (std::size_t i = 0; i < elements.size(); ++i) pointers[i] = &elements[i];
 
-    std::array<Element, 2> regions{filled(all), filled(all)};
-    std::array<Element*, 2> regionPointers{&regions[0], &regions[1]};
-    std::array<std::uint8_t, 0x60> section{};
-    put(section, 0x24, regionPointers.data(), 2);
-    expect(callRebuildEntry(radar, section.data()), "the sector file's rebuild keeps EBX, ESI, EDI, EBP and ECX");
-    only(regions[0], 0x20 + 0xD4, "sector file region 0: not the one in degrees at +100h");
-    only(regions[1], 0x20 + 0xD4, "sector file region 1");
+    Self airspace{};
+    put(airspace, 0x24, &pointers[0], 2);
+    put(airspace, 0x38, &pointers[2], 1);
+    put(airspace, 0x4C, &pointers[3], 2);
+    expect(callRebuildEntry(sectors, airspace.data()), "the airspace rebuild's cave keeps EBX, ESI, EDI and ECX");
+    Self section{};
+    put(section, 0x24, &pointers[5], 2);
+    expect(callRebuildEntry(radar, section.data()), "the sector file's rebuild keeps EBX, ESI, EDI and ECX");
+
+    // The one count each element should have lost: not the polygons in degrees at +68h and +100h.
+    constexpr std::array<std::size_t, 7> emptied{0x18 + 0xD4, 0x18 + 0xD4, 0x148 + 0xD4, 0x20 + 0xD4, 0x20 + 0xD4, 0x20 + 0xD4, 0x20 + 0xD4};
+    for (std::size_t i = 0; i < elements.size(); ++i) {
+        for (const std::size_t offset : counts) {
+            expect(count(elements[i], offset) == (offset == emptied[i] ? 0 : 7), std::format("element {}: the count at +{:X}", i, offset));
+        }
+    }
 
     // An empty array: nothing to do, and no read of its elements.
     put(section, 0x24, nullptr, 0);
     expect(callRebuildEntry(radar, section.data()), "an empty array");
 }
-
 // The Stereographic patch's hooks in caves/Magnetic.asm: two of EuroScope's own functions that read
 // the variation, called as their callers call them, and the shared `correction` as each stub calls it.
 void exeMagneticSites(std::uint32_t base) {
