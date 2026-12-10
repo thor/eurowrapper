@@ -12,6 +12,10 @@ python = "3.15"
 EW_NO_UPDATE_CHECK = "1"
 
 [tasks.build]
+description = "Build everything: plug-in, toolbar and command line, patcher"
+depends = ["build:toolbar", "build:patcher"]
+
+[tasks."build:plugin"]
 description = "Build the EuroScope plug-in (toolbar/plugin/bin/EWPlugin.dll)"
 run = "pwsh -NoProfile -File toolbar/plugin/build.ps1 Plugin"
 sources = ["toolbar/plugin/src/**/*", "toolbar/plugin/build.ps1", "toolbar/version.txt"]
@@ -19,7 +23,7 @@ outputs = ["toolbar/plugin/bin/EWPlugin.dll"]
 
 [tasks."build:toolbar"]
 description = "Build the toolbar and command line (toolbar/bin/EWToolbar.exe, EWLayout.exe), with the plug-in beside them"
-depends = ["build"]
+depends = ["build:plugin"]
 dir = "toolbar"
 run = [
     "dotnet publish src/EWToolbar -c Release -o bin --nologo",

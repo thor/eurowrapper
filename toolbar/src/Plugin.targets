@@ -1,6 +1,6 @@
 <Project>
   <!--
-    Ships the plug-in (toolbar/plugin/bin/EWPlugin.dll, built by `mise run build`) beside the exe, where
+    Ships the plug-in (toolbar/plugin/bin/EWPlugin.dll, built by `mise run build:plugin`) beside the exe, where
     LayoutSettings.PluginPath looks for it. Outside the single file: EuroScope loads it from disk.
   -->
   <PropertyGroup>
