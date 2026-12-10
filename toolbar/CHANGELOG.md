@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0](https://github.com/thor/eurowrapper/compare/toolbar-v0.1.0...toolbar-v0.2.0) (2026-12-10)
+
+
+### Features
+
+* **toolbar:** bend TopSky's and distance lines ([6604031](https://github.com/thor/eurowrapper/commit/6604031a144a71b43f981fc68b1370aadd20c879))
+
+
+### Bug Fixes
+
+* **patcher:** distance tool's labels alignment ([fff806a](https://github.com/thor/eurowrapper/commit/fff806a9539a8d6d3a58301bbc62d88f6345d4c4))
+* **patcher:** keep curved sector borders correct after a re-centre ([8333362](https://github.com/thor/eurowrapper/commit/833336291eef3fd7783633744b62eb16aa2c9dc0))
+
 ## 0.1.0 (2026-12-08)
 
 
