@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/thor/eurowrapper/compare/patcher-v0.1.1...patcher-v0.1.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **patcher:** distance tool's labels alignment ([fff806a](https://github.com/thor/eurowrapper/commit/fff806a9539a8d6d3a58301bbc62d88f6345d4c4))
+* **patcher:** keep curved sector borders correct after a re-centre ([8333362](https://github.com/thor/eurowrapper/commit/833336291eef3fd7783633744b62eb16aa2c9dc0))
+
 ## [0.1.1](https://github.com/thor/eurowrapper/compare/patcher-v0.1.0...patcher-v0.1.1) (2026-12-08)
 
 
